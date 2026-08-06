@@ -49,7 +49,7 @@ ground.material = groundMaterial;
 
 await SceneLoader.ImportMeshAsync(
   "",
-  `${import.meta.env.BASE_URL}models/`,
+  "/models/",
   "Trex_bighead.glb",
   scene,
 );
