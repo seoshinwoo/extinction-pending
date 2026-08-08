@@ -1,6 +1,7 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { Input } from "./Input";
+import { MeteorSystem } from "./MeteorSystem";
 import { Player } from "./Player";
 import { createWorld } from "./World";
 
@@ -9,6 +10,7 @@ export class Game {
   private readonly scene: Scene;
   private readonly input: Input;
   private player?: Player;
+  private meteorSystem?: MeteorSystem;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true);
@@ -17,8 +19,9 @@ export class Game {
   }
 
   async start(): Promise<void> {
-    createWorld(this.scene);
+    const shadows = createWorld(this.scene);
     this.player = await Player.create(this.scene);
+    this.meteorSystem = await MeteorSystem.create(this.scene, shadows);
 
     this.engine.runRenderLoop(() => {
       const deltaSeconds = this.engine.getDeltaTime() / 1000;
@@ -27,6 +30,9 @@ export class Game {
         this.input.getTurnAxis(),
         deltaSeconds,
       );
+      if (this.player) {
+        this.meteorSystem?.update(deltaSeconds, this.player.mesh.position);
+      }
       this.scene.render();
     });
 
