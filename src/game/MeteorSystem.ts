@@ -11,13 +11,16 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
+import type { TerrainSurface } from "./Terrain";
 
 interface Meteor {
   root: TransformNode;
   shadowMarker: Mesh;
   shadowCasters: readonly AbstractMesh[];
+  collisionId: number;
   fallSpeed: number;
   spinSpeed: Vector3;
+  impactHeight: number;
 }
 
 interface Debris {
@@ -34,14 +37,21 @@ export class MeteorSystem {
   private readonly scene: Scene;
   private readonly shadows: ShadowGenerator;
   private readonly meteorAsset: AssetContainer;
+  private readonly terrain: TerrainSurface;
   private readonly debrisMaterial: StandardMaterial;
   private readonly shadowMaterial: StandardMaterial;
   private spawnCooldown = 0.8;
 
-  private constructor(scene: Scene, shadows: ShadowGenerator, meteorAsset: AssetContainer) {
+  private constructor(
+    scene: Scene,
+    shadows: ShadowGenerator,
+    meteorAsset: AssetContainer,
+    terrain: TerrainSurface,
+  ) {
     this.scene = scene;
     this.shadows = shadows;
     this.meteorAsset = meteorAsset;
+    this.terrain = terrain;
 
     for (const material of meteorAsset.materials) {
       if (material instanceof PBRMaterial) {
@@ -65,12 +75,13 @@ export class MeteorSystem {
   static async create(
     scene: Scene,
     shadows: ShadowGenerator,
+    terrain: TerrainSurface,
   ): Promise<MeteorSystem> {
     const meteorAsset = await LoadAssetContainerAsync(
       "/models/commet.glb",
       scene,
     );
-    return new MeteorSystem(scene, shadows, meteorAsset);
+    return new MeteorSystem(scene, shadows, meteorAsset, terrain);
   }
 
   update(deltaSeconds: number, playerPosition: Vector3): void {
@@ -85,10 +96,21 @@ export class MeteorSystem {
       const meteor = this.meteors[index];
       meteor.root.position.y -= meteor.fallSpeed * deltaSeconds;
       meteor.root.rotation.addInPlace(meteor.spinSpeed.scale(deltaSeconds));
+      this.terrain.updateCollisionObstacle(meteor.collisionId, {
+        x: meteor.root.position.x,
+        z: meteor.root.position.z,
+        radius: 10,
+        minY: meteor.root.position.y - 9,
+        maxY: meteor.root.position.y + 32,
+      });
 
-      if (meteor.root.position.y <= 0) {
+      if (meteor.root.position.y <= meteor.impactHeight) {
+        meteor.root.position.y = meteor.impactHeight;
+        this.terrain.removeCollisionObstacle(meteor.collisionId);
         this.createDebrisBurst(meteor.root.position);
-        meteor.shadowCasters.forEach((mesh) => this.shadows.removeShadowCaster(mesh));
+        meteor.shadowCasters.forEach((mesh) =>
+          this.shadows.removeShadowCaster(mesh),
+        );
         meteor.root.dispose();
         meteor.shadowMarker.dispose();
         this.meteors.splice(index, 1);
@@ -101,11 +123,14 @@ export class MeteorSystem {
     const distance = 18 + Math.random() * 45;
     const entries = this.meteorAsset.instantiateModelsToScene();
     const root = entries.rootNodes[0] as TransformNode;
+    const impactX = playerPosition.x + Math.cos(angle) * distance;
+    const impactZ = playerPosition.z + Math.sin(angle) * distance;
+    const impactHeight = this.terrain.getMeteorImpactHeightAt(impactX, impactZ);
     root.name = "meteor";
     root.position.set(
-      playerPosition.x + Math.cos(angle) * distance,
-      105,
-      playerPosition.z + Math.sin(angle) * distance,
+      impactX,
+      impactHeight + 105,
+      impactZ,
     );
     root.scaling.setAll(0.7);
 
@@ -115,21 +140,30 @@ export class MeteorSystem {
       this.scene,
     );
     shadowMarker.rotation.x = Math.PI / 2;
-    shadowMarker.position.set(root.position.x, 0.04, root.position.z);
+    shadowMarker.position.set(root.position.x, impactHeight + 0.04, root.position.z);
     shadowMarker.material = this.shadowMaterial;
 
     const shadowCasters = root.getChildMeshes();
     shadowCasters.forEach((mesh) => this.shadows.addShadowCaster(mesh));
+    const collisionId = this.terrain.addCollisionObstacle({
+      x: root.position.x,
+      z: root.position.z,
+      radius: 10,
+      minY: root.position.y - 9,
+      maxY: root.position.y + 32,
+    });
     this.meteors.push({
       root,
       shadowMarker,
       shadowCasters,
+      collisionId,
       fallSpeed: 48 + Math.random() * 12,
       spinSpeed: new Vector3(
         1 + Math.random() * 2,
         1 + Math.random() * 2,
         1 + Math.random() * 2,
       ),
+      impactHeight,
     });
   }
 
@@ -147,7 +181,7 @@ export class MeteorSystem {
       );
       fragment.position.set(
         impactPosition.x + Math.cos(angle) * 2,
-        1 + Math.random() * 2.5,
+        impactPosition.y + 1 + Math.random() * 2.5,
         impactPosition.z + Math.sin(angle) * 2,
       );
       fragment.scaling.set(

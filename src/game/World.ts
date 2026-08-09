@@ -1,31 +1,61 @@
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { Scene } from "@babylonjs/core/scene";
+import { createAlien } from "./Alien";
+import { Terrain } from "./Terrain";
+import type { TerrainSurface } from "./Terrain";
+import { createUfo } from "./Ufo";
+import { VolcanoSystem } from "./VolcanoSystem";
 
-export function createWorld(scene: Scene): ShadowGenerator {
-  scene.clearColor = new Color4(0.55, 0.75, 0.95, 1);
+export interface World {
+  camera: ArcRotateCamera;
+  shadows: ShadowGenerator;
+  terrain: TerrainSurface;
+  volcano: VolcanoSystem;
+}
+
+export async function createWorld(scene: Scene): Promise<World> {
+  const skyColor = new Color3(0.55, 0.72, 0.78);
+  scene.clearColor = new Color4(skyColor.r, skyColor.g, skyColor.b, 1);
+  scene.ambientColor = new Color3(0.16, 0.18, 0.15);
+  scene.fogMode = Scene.FOGMODE_EXP2;
+  scene.fogDensity = 0.00003;
+  scene.fogColor = skyColor;
 
   const camera = new ArcRotateCamera(
     "camera",
-    -Math.PI / 2,
-    Math.PI / 5,
-    300,
+    -3 * Math.PI / 4,
+    Math.PI / 2.25,
+    340,
     new Vector3(0, 1.2, 0),
     scene,
   );
+  camera.minZ = 0.5;
+  camera.maxZ = 45_000;
+  camera.lowerRadiusLimit = 70;
+  camera.upperRadiusLimit = 900;
   camera.attachControl(scene.getEngine().getRenderingCanvas(), true);
+
+  const ambientLight = new HemisphericLight(
+    "ambient-light",
+    new Vector3(0.15, 1, 0.1),
+    scene,
+  );
+  ambientLight.intensity = 0.6;
+  ambientLight.diffuse = new Color3(0.78, 0.86, 0.78);
+  ambientLight.groundColor = new Color3(0.22, 0.2, 0.17);
 
   const sunlight = new DirectionalLight(
     "sunlight",
     new Vector3(-0.4, -1, -0.3),
     scene,
   );
-  sunlight.intensity = 1.2;
+  sunlight.intensity = 1.05;
+  sunlight.diffuse = new Color3(1, 0.89, 0.72);
   sunlight.position = new Vector3(50, 120, 40);
   sunlight.setDirectionToTarget(Vector3.Zero());
   sunlight.autoCalcShadowZBounds = true;
@@ -35,38 +65,9 @@ export function createWorld(scene: Scene): ShadowGenerator {
   shadows.filteringQuality = ShadowGenerator.QUALITY_HIGH;
   shadows.bias = 0.0005;
 
-  const ground = MeshBuilder.CreateGround(
-    "ground",
-    { width: 1000, height: 1000 },
-    scene,
-  );
-  const groundMaterial = new StandardMaterial("ground-material", scene);
-  groundMaterial.diffuseColor = new Color3(0.42, 0.46, 0.18);
-  groundMaterial.specularColor = Color3.Black();
-  ground.material = groundMaterial;
-  ground.receiveShadows = true;
-
-  createDebugGrid(scene);
-  return shadows;
-}
-
-function createDebugGrid(scene: Scene): void {
-  const halfSize = 500;
-  const cellSize = 25;
-  const lineHeight = 0.02;
-  const lines: Vector3[][] = [];
-
-  for (let position = -halfSize; position <= halfSize; position += cellSize) {
-    lines.push([
-      new Vector3(position, lineHeight, -halfSize),
-      new Vector3(position, lineHeight, halfSize),
-    ]);
-    lines.push([
-      new Vector3(-halfSize, lineHeight, position),
-      new Vector3(halfSize, lineHeight, position),
-    ]);
-  }
-
-  const grid = MeshBuilder.CreateLineSystem("debug-grid", { lines }, scene);
-  grid.color = new Color3(0.75, 0.48, 0.2);
+  const terrain = Terrain.create(scene);
+  const volcano = await VolcanoSystem.create(scene, terrain);
+  const ufo = await createUfo(scene, terrain, shadows);
+  await createAlien(scene, terrain, shadows, ufo);
+  return { camera, shadows, terrain, volcano };
 }

@@ -7,6 +7,29 @@
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <aside class="coordinate-compass" aria-label="방향 나침반">
+      <span class="coordinate-compass__heading" aria-hidden="true"></span>
+      <div class="coordinate-compass__rose" aria-hidden="true">
+        <span class="coordinate-compass__cardinal coordinate-compass__cardinal--north">N</span>
+        <span class="coordinate-compass__cardinal coordinate-compass__cardinal--east">E</span>
+        <span class="coordinate-compass__cardinal coordinate-compass__cardinal--south">S</span>
+        <span class="coordinate-compass__cardinal coordinate-compass__cardinal--west">W</span>
+        <span class="coordinate-compass__needle coordinate-compass__needle--north"></span>
+        <span class="coordinate-compass__needle coordinate-compass__needle--south"></span>
+        <span class="coordinate-compass__center"></span>
+      </div>
+      <output class="coordinate-compass__coordinates" aria-label="현재 플레이어 좌표">
+        X 0
+        Z 0
+      </output>
+    </aside>
+    <aside class="test-map" aria-label="테스트용 게임 맵">
+      <div class="test-map__label">MAP · CLICK TO TELEPORT</div>
+      <button class="test-map__surface" type="button" aria-label="클릭한 맵 좌표로 순간이동">
+        <span class="test-map__volcano" aria-hidden="true"></span>
+        <span class="test-map__player" aria-hidden="true"></span>
+      </button>
+    </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

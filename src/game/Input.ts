@@ -4,6 +4,7 @@ export class Input {
   constructor() {
     window.addEventListener("keydown", this.handleKeyDown);
     window.addEventListener("keyup", this.handleKeyUp);
+    window.addEventListener("blur", this.handleWindowBlur);
   }
 
   getForwardAxis(): number {
@@ -26,5 +27,9 @@ export class Input {
 
   private handleKeyUp = (event: KeyboardEvent): void => {
     this.pressedKeys.delete(event.code);
+  };
+
+  private handleWindowBlur = (): void => {
+    this.pressedKeys.clear();
   };
 }
