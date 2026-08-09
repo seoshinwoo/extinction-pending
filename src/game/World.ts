@@ -22,13 +22,12 @@ export interface World {
 }
 
 export async function createWorld(scene: Scene): Promise<World> {
-  const skyColor = new Color3(0.37, 0.37, 0.42);
+  const skyColor = new Color3(0.29, 0.3, 0.34);
   scene.clearColor = new Color4(skyColor.r, skyColor.g, skyColor.b, 1);
   scene.ambientColor = new Color3(0.15, 0.15, 0.17);
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogDensity = 0.00003;
   scene.fogColor = skyColor;
-  createDisasterSky(scene);
 
   const camera = new ArcRotateCamera(
     "camera",
@@ -43,6 +42,7 @@ export async function createWorld(scene: Scene): Promise<World> {
   camera.lowerRadiusLimit = 70;
   camera.upperRadiusLimit = 900;
   camera.attachControl(scene.getEngine().getRenderingCanvas(), true);
+  createDisasterSky(scene, camera);
 
   const ambientLight = new HemisphericLight(
     "ambient-light",
@@ -76,7 +76,10 @@ export async function createWorld(scene: Scene): Promise<World> {
   return { camera, shadows, terrain, volcano };
 }
 
-function createDisasterSky(scene: Scene): void {
+function createDisasterSky(
+  scene: Scene,
+  camera: ArcRotateCamera,
+): void {
   const sky = MeshBuilder.CreateSphere(
     "disaster-sky",
     {
@@ -111,24 +114,30 @@ function createDisasterSky(scene: Scene): void {
           float height = clamp(direction.y, -0.18, 1.0);
           float upperBlend = smoothstep(0.02, 0.48, height);
 
-          vec3 ashHorizon = vec3(0.38, 0.39, 0.42);
-          vec3 stormNavy = vec3(0.18, 0.22, 0.31);
+          vec3 ashHorizon = vec3(0.245, 0.25, 0.28);
+          vec3 stormNavy = vec3(0.075, 0.1, 0.17);
           vec3 color = mix(ashHorizon, stormNavy, upperBlend);
 
           float horizonBand = 1.0 - smoothstep(0.04, 0.5, abs(height - 0.03));
-          color += vec3(0.055, 0.018, 0.012) * horizonBand;
-
-          vec2 flatDirection = normalize(direction.xz);
-          vec2 flatVolcano = normalize(volcanoDirection.xz);
-          float volcanoAlignment = max(dot(flatDirection, flatVolcano), 0.0);
-          float volcanoGlow = pow(volcanoAlignment, 18.0) *
-            (1.0 - smoothstep(0.06, 0.62, abs(height - 0.08)));
-          color += vec3(0.22, 0.042, 0.008) * volcanoGlow;
+          color += vec3(0.036, 0.011, 0.007) * horizonBand;
 
           float ashVariation =
             sin(direction.x * 29.0 + direction.z * 17.0) *
             sin(direction.z * 41.0 - direction.x * 13.0);
-          color *= 0.965 + ashVariation * 0.035 * (1.0 - upperBlend * 0.55);
+          color *= 0.95 + ashVariation * 0.05 * (1.0 - upperBlend * 0.45);
+
+          vec2 flatDirection = normalize(direction.xz + vec2(0.00001));
+          vec2 flatVolcano = normalize(volcanoDirection.xz + vec2(0.00001));
+          float volcanoAlignment = max(dot(flatDirection, flatVolcano), 0.0);
+          float volcanoVertical =
+            1.0 - smoothstep(0.34, 0.72, abs(height - 0.1));
+          float redHalo = smoothstep(0.86, 0.985, volcanoAlignment) *
+            volcanoVertical * (0.9 + ashVariation * 0.1);
+          color = mix(color, vec3(0.25, 0.014, 0.004), redHalo * 0.76);
+
+          float hotCore = smoothstep(0.94, 0.997, volcanoAlignment) *
+            (1.0 - smoothstep(0.055, 0.3, abs(height - 0.075)));
+          color += vec3(0.34, 0.065, 0.006) * hotCore;
 
           gl_FragColor = vec4(color, 1.0);
         }
@@ -141,10 +150,22 @@ function createDisasterSky(scene: Scene): void {
   );
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
-  material.setVector3(
-    "volcanoDirection",
-    new Vector3(VOLCANO_POSITION.x, 0, VOLCANO_POSITION.z).normalize(),
-  );
+  const volcanoDirection = new Vector3();
+  const updateVolcanoDirection = (): void => {
+    volcanoDirection.set(
+      VOLCANO_POSITION.x - camera.globalPosition.x,
+      0,
+      VOLCANO_POSITION.z - camera.globalPosition.z,
+    );
+    if (volcanoDirection.lengthSquared() > 0.0001) {
+      volcanoDirection.normalize();
+    } else {
+      volcanoDirection.set(0, 0, 1);
+    }
+    material.setVector3("volcanoDirection", volcanoDirection);
+  };
+  updateVolcanoDirection();
+  scene.onBeforeRenderObservable.add(updateVolcanoDirection);
 
   sky.material = material;
   sky.infiniteDistance = true;

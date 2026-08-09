@@ -6,11 +6,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import {
-  Matrix,
-  Quaternion,
-  Vector3,
-} from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -34,9 +30,12 @@ const PLAYER_APPROACH_DIRECTION = Math.atan2(
   PLAYER_START_POSITION.z - VOLCANO_POSITION.z,
   PLAYER_START_POSITION.x - VOLCANO_POSITION.x,
 );
-const SKY_COLOR = new Color3(0.37, 0.37, 0.42);
-const ASH_SKY_COLOR = new Color3(0.29, 0.26, 0.28);
+const SKY_COLOR = new Color3(0.29, 0.3, 0.34);
+const ASH_SKY_COLOR = new Color3(0.12, 0.05, 0.045);
 const BASE_FOG_DENSITY = 0.00003;
+const ERUPTION_LIGHT_BASE_INTENSITY = 2.2;
+const ASH_PARTICLE_CELL_SIZE = 128;
+const ASH_PARTICLE_CELL_COUNT = 4;
 const LAVA_FACE_RANGES = [
   [86, 89],
   [122, 133],
@@ -145,6 +144,8 @@ export class VolcanoSystem {
       mesh.isPickable = volcanoMeshes.includes(mesh as Mesh);
       if (mesh.material) {
         mesh.material.fogEnabled = false;
+        mesh.material.disableDepthWrite = false;
+        mesh.material.backFaceCulling = true;
       }
     }
 
@@ -163,6 +164,28 @@ export class VolcanoSystem {
       excludeByDefault: true,
     });
     glowLayer.intensity = 0.5;
+    const glowOccluderIds = new Set(
+      volcanoMeshes.map((mesh) => mesh.uniqueId),
+    );
+    glowLayer.customEmissiveColorSelector = (
+      mesh,
+      _subMesh,
+      material,
+      resultColor,
+    ) => {
+      if (glowOccluderIds.has(mesh.uniqueId)) {
+        resultColor.set(0, 0, 0, 1);
+        return;
+      }
+
+      if (mesh.name === "volcanic-bomb") {
+        resultColor.set(1, 0.11, 0.008, material.alpha);
+        return;
+      }
+
+      resultColor.set(0.82, 0.12, 0.006, material.alpha);
+    };
+    volcanoMeshes.forEach((mesh) => glowLayer.addIncludedOnlyMesh(mesh));
 
     const lavaGeometry = createBakedLavaGeometry(
       scene,
@@ -194,23 +217,26 @@ export class VolcanoSystem {
     terrain.addCollisionTriangleSurface(
       createVolcanoCollisionSurface(volcanoMeshes),
     );
-    createAshCloudBank(scene, craterPosition);
-
     const particleTexture = createParticleTexture(scene);
+    const ashParticleTexture = createAshParticleTexture(scene);
     const continuousAsh = createContinuousAsh(
       scene,
       craterPosition,
-      particleTexture,
+      ashParticleTexture,
     );
     continuousAsh.start();
     const ashCanopy = createAshCanopy(
       scene,
       craterPosition,
-      particleTexture,
+      ashParticleTexture,
     );
     ashCanopy.start();
     const fireBurst = createFireBurst(scene, craterPosition, particleTexture);
-    const ashBurst = createAshBurst(scene, craterPosition, particleTexture);
+    const ashBurst = createAshBurst(
+      scene,
+      craterPosition,
+      ashParticleTexture,
+    );
     const cinderBurst = createCinderBurst(scene, craterPosition, particleTexture);
     fireBurst.start();
     ashBurst.start();
@@ -221,10 +247,11 @@ export class VolcanoSystem {
       craterPosition,
       scene,
     );
-    eruptionLight.diffuse = new Color3(1, 0.16, 0.025);
+    eruptionLight.diffuse = new Color3(1, 0.085, 0.015);
     eruptionLight.specular = new Color3(1, 0.08, 0.01);
-    eruptionLight.range = 2_800;
-    eruptionLight.intensity = 1.25;
+    eruptionLight.range = 4_200;
+    eruptionLight.intensity = ERUPTION_LIGHT_BASE_INTENSITY;
+    eruptionLight.excludedMeshes.push(...volcanoMeshes);
 
     const lavaBombMaterial = new StandardMaterial(
       "volcanic-bomb-material",
@@ -271,7 +298,8 @@ export class VolcanoSystem {
     }
 
     this.eruptionGlow = Math.max(0, this.eruptionGlow - deltaSeconds * 1.35);
-    this.eruptionLight.intensity = 1.25 + this.eruptionGlow * 14;
+    this.eruptionLight.intensity =
+      ERUPTION_LIGHT_BASE_INTENSITY + this.eruptionGlow * 14;
   }
 
   getHazardContacts(
@@ -714,9 +742,9 @@ function createLavaMaterial(
   material.specularColor = Color3.Black();
   material.alpha = 0.82;
   material.disableLighting = true;
-  material.backFaceCulling = false;
+  material.backFaceCulling = true;
   material.fogEnabled = false;
-  material.zOffset = -2;
+  material.zOffset = -0.25;
   return material;
 }
 
@@ -748,31 +776,163 @@ function createParticleTexture(scene: Scene): RawTexture {
   );
 }
 
+function createAshParticleTexture(scene: Scene): RawTexture {
+  const cellsPerAxis = 2;
+  const size = ASH_PARTICLE_CELL_SIZE * cellsPerAxis;
+  const pixels = new Uint8Array(size * size * 4);
+  const random = createRandom(0x6a09e667);
+  const cellLobes = Array.from({ length: ASH_PARTICLE_CELL_COUNT }, () =>
+    Array.from({ length: 14 }, () => ({
+      x: (random() - 0.5) * 0.92,
+      y: (random() - 0.5) * 0.92,
+      radiusX: 0.28 + random() * 0.38,
+      radiusY: 0.25 + random() * 0.4,
+      density: 0.56 + random() * 0.52,
+    })),
+  );
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const cellX = Math.floor(x / ASH_PARTICLE_CELL_SIZE);
+      const cellY = Math.floor(y / ASH_PARTICLE_CELL_SIZE);
+      const cellIndex = cellY * cellsPerAxis + cellX;
+      const normalizedX =
+        (((x % ASH_PARTICLE_CELL_SIZE) + 0.5) / ASH_PARTICLE_CELL_SIZE) *
+          2 -
+        1;
+      const normalizedY =
+        (((y % ASH_PARTICLE_CELL_SIZE) + 0.5) / ASH_PARTICLE_CELL_SIZE) *
+          2 -
+        1;
+      let density = 0;
+
+      for (const lobe of cellLobes[cellIndex]) {
+        const distance = Math.hypot(
+          (normalizedX - lobe.x) / lobe.radiusX,
+          (normalizedY - lobe.y) / lobe.radiusY,
+        );
+        const influence = Math.max(0, 1 - distance);
+        density += influence * influence * lobe.density;
+      }
+
+      const distanceFromCenter = Math.hypot(
+        normalizedX * 0.93,
+        normalizedY,
+      );
+      const edgeFade = 1 - smoothstep(0.55, 1.05, distanceFromCenter);
+      const turbulence = Math.max(
+        0.52,
+        Math.min(
+          1,
+          0.79 +
+            Math.sin(
+              normalizedX * 18 + normalizedY * 11 + cellIndex * 1.9,
+            ) *
+              0.1 +
+            Math.sin(
+              normalizedX * 37 - normalizedY * 29 - cellIndex * 2.3,
+            ) *
+              0.07 +
+            Math.cos(
+              normalizedX * 9 - normalizedY * 31 + cellIndex * 1.4,
+            ) *
+              0.04,
+        ),
+      );
+      const alpha = Math.max(
+        0,
+        Math.min(
+          1,
+          Math.pow(Math.min(1, density * 0.9), 0.8) *
+            Math.pow(edgeFade, 1.25) *
+            turbulence,
+        ),
+      );
+      const offset = (y * size + x) * 4;
+      pixels[offset] = 255;
+      pixels[offset + 1] = 255;
+      pixels[offset + 2] = 255;
+      pixels[offset + 3] = Math.round(alpha * 255);
+    }
+  }
+
+  const texture = RawTexture.CreateRGBATexture(
+    pixels,
+    size,
+    size,
+    scene,
+    true,
+    false,
+    Texture.BILINEAR_SAMPLINGMODE,
+  );
+  texture.wrapU = Texture.CLAMP_ADDRESSMODE;
+  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  return texture;
+}
+
+function configureAshSpriteSheet(system: ParticleSystem): void {
+  system.startSpriteCellID = 0;
+  system.endSpriteCellID = ASH_PARTICLE_CELL_COUNT - 1;
+  system.spriteCellWidth = ASH_PARTICLE_CELL_SIZE;
+  system.spriteCellHeight = ASH_PARTICLE_CELL_SIZE;
+  system.spriteRandomStartCell = true;
+  system.spriteCellLoop = false;
+  system.spriteCellChangeSpeed = 0;
+}
+
 function createContinuousAsh(
   scene: Scene,
   crater: Vector3,
   texture: RawTexture,
 ): ParticleSystem {
-  const system = new ParticleSystem("continuous-volcanic-ash", 260, scene);
+  const system = new ParticleSystem(
+    "continuous-volcanic-ash",
+    360,
+    scene,
+    undefined,
+    true,
+  );
+  configureAshSpriteSheet(system);
   system.particleTexture = texture;
   system.emitter = crater.clone();
-  system.minEmitBox = new Vector3(-120, -10, -120);
-  system.maxEmitBox = new Vector3(120, 35, 120);
-  system.direction1 = new Vector3(-0.24, 0.85, -0.18);
-  system.direction2 = new Vector3(0.42, 1.1, 0.34);
-  system.minEmitPower = 34;
-  system.maxEmitPower = 82;
-  system.minLifeTime = 18;
-  system.maxLifeTime = 30;
-  system.minSize = 170;
-  system.maxSize = 520;
-  system.emitRate = 8;
-  system.gravity = new Vector3(8, 7, -5);
-  system.color1 = new Color4(0.24, 0.23, 0.22, 0.62);
-  system.color2 = new Color4(0.39, 0.37, 0.35, 0.48);
-  system.colorDead = new Color4(0.32, 0.31, 0.3, 0);
+  system.minEmitBox = new Vector3(-55, -10, -55);
+  system.maxEmitBox = new Vector3(55, 38, 55);
+  system.direction1 = new Vector3(-0.26, 0.9, -0.22);
+  system.direction2 = new Vector3(0.34, 1.16, 0.28);
+  system.minEmitPower = 46;
+  system.maxEmitPower = 92;
+  system.minLifeTime = 16;
+  system.maxLifeTime = 26;
+  system.minSize = 115;
+  system.maxSize = 175;
+  system.emitRate = 17;
+  system.gravity = new Vector3(12, 7, -7);
+  system.minInitialRotation = 0;
+  system.maxInitialRotation = Math.PI * 2;
+  system.minAngularSpeed = -0.18;
+  system.maxAngularSpeed = 0.18;
+  system.minScaleX = 0.78;
+  system.maxScaleX = 1.2;
+  system.minScaleY = 0.82;
+  system.maxScaleY = 1.35;
   system.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-  system.applyFog = false;
+  system.applyFog = true;
+  system.addColorGradient(0, new Color4(0.14, 0.06, 0.038, 0));
+  system.addColorGradient(0.07, new Color4(0.13, 0.07, 0.052, 0.5));
+  system.addColorGradient(0.2, new Color4(0.08, 0.074, 0.08, 0.6));
+  system.addColorGradient(0.58, new Color4(0.058, 0.057, 0.065, 0.48));
+  system.addColorGradient(0.84, new Color4(0.064, 0.063, 0.07, 0.2));
+  system.addColorGradient(1, new Color4(0.065, 0.062, 0.068, 0));
+  system.addSizeGradient(0, 72, 115);
+  system.addSizeGradient(0.12, 150, 235);
+  system.addSizeGradient(0.48, 300, 450);
+  system.addSizeGradient(0.78, 410, 590);
+  system.addSizeGradient(1, 460, 680);
+  system.addVelocityGradient(0, 1, 1.15);
+  system.addVelocityGradient(0.5, 0.52, 0.72);
+  system.addVelocityGradient(1, 0.22, 0.35);
+  system.preWarmCycles = 160;
+  system.preWarmStepOffset = 3;
   return system;
 }
 
@@ -781,26 +941,53 @@ function createAshCanopy(
   crater: Vector3,
   texture: RawTexture,
 ): ParticleSystem {
-  const system = new ParticleSystem("volcanic-ash-canopy", 170, scene);
+  const system = new ParticleSystem(
+    "volcanic-ash-canopy",
+    240,
+    scene,
+    undefined,
+    true,
+  );
+  configureAshSpriteSheet(system);
   system.particleTexture = texture;
-  system.emitter = new Vector3(crater.x, crater.y + 650, crater.z);
-  system.minEmitBox = new Vector3(-550, -120, -400);
-  system.maxEmitBox = new Vector3(550, 180, 400);
-  system.direction1 = new Vector3(-0.4, 0.16, -0.16);
-  system.direction2 = new Vector3(0.72, 0.34, 0.48);
-  system.minEmitPower = 18;
-  system.maxEmitPower = 42;
-  system.minLifeTime = 30;
-  system.maxLifeTime = 52;
-  system.minSize = 480;
-  system.maxSize = 1_050;
-  system.emitRate = 3.4;
-  system.gravity = new Vector3(5, 1.2, -3);
-  system.color1 = new Color4(0.3, 0.29, 0.28, 0.34);
-  system.color2 = new Color4(0.43, 0.42, 0.4, 0.27);
-  system.colorDead = new Color4(0.35, 0.34, 0.33, 0);
+  system.emitter = new Vector3(crater.x, crater.y + 520, crater.z);
+  system.minEmitBox = new Vector3(-270, -90, -220);
+  system.maxEmitBox = new Vector3(270, 170, 220);
+  system.direction1 = new Vector3(0.34, 0.14, -0.58);
+  system.direction2 = new Vector3(1.08, 0.44, -0.04);
+  system.minEmitPower = 30;
+  system.maxEmitPower = 58;
+  system.minLifeTime = 25;
+  system.maxLifeTime = 43;
+  system.minSize = 260;
+  system.maxSize = 380;
+  system.emitRate = 6.4;
+  system.gravity = new Vector3(4.5, 1.2, -2.5);
+  system.minInitialRotation = 0;
+  system.maxInitialRotation = Math.PI * 2;
+  system.minAngularSpeed = -0.1;
+  system.maxAngularSpeed = 0.1;
+  system.minScaleX = 0.82;
+  system.maxScaleX = 1.32;
+  system.minScaleY = 0.78;
+  system.maxScaleY = 1.24;
   system.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-  system.applyFog = false;
+  system.applyFog = true;
+  system.addColorGradient(0, new Color4(0.11, 0.078, 0.072, 0));
+  system.addColorGradient(0.1, new Color4(0.095, 0.083, 0.086, 0.3));
+  system.addColorGradient(0.28, new Color4(0.078, 0.074, 0.082, 0.43));
+  system.addColorGradient(0.64, new Color4(0.06, 0.06, 0.069, 0.32));
+  system.addColorGradient(0.86, new Color4(0.068, 0.067, 0.075, 0.14));
+  system.addColorGradient(1, new Color4(0.075, 0.073, 0.08, 0));
+  system.addSizeGradient(0, 170, 250);
+  system.addSizeGradient(0.16, 280, 430);
+  system.addSizeGradient(0.58, 480, 690);
+  system.addSizeGradient(1, 620, 900);
+  system.addVelocityGradient(0, 1, 1.14);
+  system.addVelocityGradient(0.55, 0.5, 0.7);
+  system.addVelocityGradient(1, 0.2, 0.32);
+  system.preWarmCycles = 180;
+  system.preWarmStepOffset = 4;
   return system;
 }
 
@@ -835,7 +1022,14 @@ function createAshBurst(
   crater: Vector3,
   texture: RawTexture,
 ): ParticleSystem {
-  const system = new ParticleSystem("volcanic-ash-burst", 140, scene);
+  const system = new ParticleSystem(
+    "volcanic-ash-burst",
+    170,
+    scene,
+    undefined,
+    true,
+  );
+  configureAshSpriteSheet(system);
   system.particleTexture = texture;
   system.emitter = new Vector3(crater.x, crater.y + 35, crater.z);
   system.direction1 = new Vector3(-0.6, 0.55, -0.6);
@@ -843,16 +1037,33 @@ function createAshBurst(
   system.minEmitPower = 170;
   system.maxEmitPower = 390;
   system.minLifeTime = 7;
-  system.maxLifeTime = 15;
-  system.minSize = 120;
-  system.maxSize = 410;
+  system.maxLifeTime = 14;
+  system.minSize = 90;
+  system.maxSize = 140;
   system.emitRate = 0;
   system.gravity = new Vector3(7, 6, -4);
-  system.color1 = new Color4(0.17, 0.16, 0.15, 0.72);
-  system.color2 = new Color4(0.42, 0.39, 0.36, 0.48);
-  system.colorDead = new Color4(0.36, 0.35, 0.34, 0);
+  system.minInitialRotation = 0;
+  system.maxInitialRotation = Math.PI * 2;
+  system.minAngularSpeed = -0.28;
+  system.maxAngularSpeed = 0.28;
+  system.minScaleX = 0.78;
+  system.maxScaleX = 1.24;
+  system.minScaleY = 0.82;
+  system.maxScaleY = 1.3;
   system.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-  system.applyFog = false;
+  system.applyFog = true;
+  system.addColorGradient(0, new Color4(0.19, 0.055, 0.025, 0));
+  system.addColorGradient(0.08, new Color4(0.16, 0.065, 0.04, 0.7));
+  system.addColorGradient(0.22, new Color4(0.07, 0.058, 0.06, 0.78));
+  system.addColorGradient(0.68, new Color4(0.05, 0.049, 0.056, 0.5));
+  system.addColorGradient(0.86, new Color4(0.06, 0.058, 0.064, 0.18));
+  system.addColorGradient(1, new Color4(0.035, 0.032, 0.034, 0));
+  system.addSizeGradient(0, 55, 90);
+  system.addSizeGradient(0.12, 100, 170);
+  system.addSizeGradient(0.5, 190, 310);
+  system.addSizeGradient(1, 280, 460);
+  system.addVelocityGradient(0, 1, 1.12);
+  system.addVelocityGradient(1, 0.28, 0.44);
   return system;
 }
 
@@ -880,46 +1091,6 @@ function createCinderBurst(
   system.blendMode = ParticleSystem.BLENDMODE_ADD;
   system.applyFog = false;
   return system;
-}
-
-function createAshCloudBank(scene: Scene, crater: Vector3): void {
-  const material = new StandardMaterial("distant-ash-cloud-material", scene);
-  material.diffuseColor = new Color3(0.31, 0.3, 0.29);
-  material.emissiveColor = new Color3(0.075, 0.072, 0.07);
-  material.specularColor = Color3.Black();
-  material.alpha = 0.28;
-  material.backFaceCulling = false;
-  material.fogEnabled = false;
-
-  const cloud = MeshBuilder.CreateSphere(
-    "distant-ash-cloud-bank",
-    { diameter: 2, segments: 6 },
-    scene,
-  );
-  const matrices: number[] = [];
-  const random = createRandom(0xa54c10ad);
-  for (let index = 0; index < 46; index += 1) {
-    const angle = random() * Math.PI * 2;
-    const distance = 250 + Math.sqrt(random()) * 2_650;
-    const width = 380 + random() * 720;
-    const matrix = Matrix.Compose(
-      new Vector3(width, 180 + random() * 360, width * (0.75 + random() * 0.5)),
-      Quaternion.RotationYawPitchRoll(random() * Math.PI, 0, 0),
-      new Vector3(
-        crater.x + Math.cos(angle) * distance + random() * 650,
-        crater.y + 420 + random() * 1_850,
-        crater.z + Math.sin(angle) * distance - random() * 420,
-      ),
-    );
-    matrix.copyToArray(matrices, matrices.length);
-  }
-  cloud.material = material;
-  cloud.applyFog = false;
-  cloud.isPickable = false;
-  cloud.thinInstanceSetBuffer("matrix", new Float32Array(matrices), 16, true);
-  cloud.thinInstanceRefreshBoundingInfo(true);
-  cloud.alwaysSelectAsActiveMesh = true;
-  cloud.freezeWorldMatrix();
 }
 
 function getCraterPosition(mesh: Mesh | undefined, bounds: { min: Vector3; max: Vector3 }): Vector3 {
