@@ -34,8 +34,8 @@ const PLAYER_APPROACH_DIRECTION = Math.atan2(
   PLAYER_START_POSITION.z - VOLCANO_POSITION.z,
   PLAYER_START_POSITION.x - VOLCANO_POSITION.x,
 );
-const SKY_COLOR = new Color3(0.55, 0.72, 0.78);
-const ASH_SKY_COLOR = new Color3(0.32, 0.31, 0.3);
+const SKY_COLOR = new Color3(0.37, 0.37, 0.42);
+const ASH_SKY_COLOR = new Color3(0.29, 0.26, 0.28);
 const BASE_FOG_DENSITY = 0.00003;
 const LAVA_FACE_RANGES = [
   [86, 89],

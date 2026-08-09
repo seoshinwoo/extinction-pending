@@ -9,8 +9,8 @@ import { PLAYER_START_POSITION } from "./Terrain";
 import type { TerrainSurface } from "./Terrain";
 
 export class Player {
-  private static readonly moveSpeed = 1000;
-  private static readonly rotationSpeed = 2.5;
+  private static readonly moveSpeed = 100;
+  private static readonly rotationSpeed = 5;
   private static readonly walkAnimationSpeed = 3;
   private static readonly collisionRadius = 8.5;
   private static readonly collisionHeight = 30;
