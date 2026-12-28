@@ -1,12 +1,16 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
+import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { Input } from "./Input";
-import { Mammoth } from "./Mammoth";
+import { gameAudio } from "./GameAudio";
+import { MammothHerd } from "./MammothHerd";
 import { MeteorSystem } from "./MeteorSystem";
 import { Player } from "./Player";
 import { VOLCANO_POSITION } from "./Terrain";
 import { createWorld } from "./World";
+
+type GameState = "playing" | "completed";
 
 export class Game {
   private readonly engine: Engine;
@@ -14,13 +18,18 @@ export class Game {
   private readonly input: Input;
   private readonly compassRose: HTMLElement;
   private readonly playerCoordinates: HTMLOutputElement;
+  private readonly staminaMeter: HTMLElement;
+  private readonly staminaFill: HTMLElement;
+  private readonly healthMeter: HTMLElement;
+  private readonly healthFill: HTMLElement;
   private readonly testMapSurface: HTMLButtonElement;
   private readonly testMapPlayer: HTMLElement;
   private readonly testMapVolcano: HTMLElement;
   private testMapHalfExtent = 1;
   private player?: Player;
-  private mammoth?: Mammoth;
+  private mammothHerd?: MammothHerd;
   private meteorSystem?: MeteorSystem;
+  private gameState: GameState = "playing";
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true);
@@ -30,17 +39,32 @@ export class Game {
     this.playerCoordinates = document.querySelector(
       ".coordinate-compass__coordinates",
     )!;
+    this.staminaMeter = document.querySelector(
+      ".player-status__meter--stamina",
+    )!;
+    this.staminaFill = document.querySelector(
+      ".player-status__fill--stamina",
+    )!;
+    this.healthMeter = document.querySelector(
+      ".player-status__meter--health",
+    )!;
+    this.healthFill = document.querySelector(
+      ".player-status__fill--health",
+    )!;
     this.testMapSurface = document.querySelector(".test-map__surface")!;
     this.testMapPlayer = document.querySelector(".test-map__player")!;
     this.testMapVolcano = document.querySelector(".test-map__volcano")!;
     this.testMapSurface.addEventListener("click", (event) => {
       this.teleportFromTestMap(event);
     });
+    document.body.dataset.gameState = this.gameState;
   }
 
   async start(): Promise<void> {
+    gameAudio.startAmbient();
     const world = await createWorld(this.scene);
     this.player = await Player.create(this.scene, world.terrain);
+    this.updatePlayerStatus(this.player);
     this.configureTestMap(
       world.terrain.playableHalfExtent,
       world.volcano.footprintRadius,
@@ -49,11 +73,11 @@ export class Game {
     this.player.mesh
       .getChildMeshes()
       .forEach((mesh) => world.shadows.addShadowCaster(mesh));
-    this.mammoth = await Mammoth.create(
+    this.mammothHerd = await MammothHerd.create(
       this.scene,
       world.terrain,
       world.shadows,
-      this.player.mesh.position.add(new Vector3(0, 0, 130)),
+      world.volcano.footprintRadius,
     );
     this.meteorSystem = await MeteorSystem.create(
       this.scene,
@@ -64,29 +88,42 @@ export class Game {
     this.engine.runRenderLoop(() => {
       this.updateCompass(world.camera.alpha);
       const deltaSeconds = this.engine.getDeltaTime() / 1000;
-      if (this.player) {
-        this.meteorSystem?.update(deltaSeconds, this.player.mesh.position);
-      }
-      this.player?.update(
-        this.input.getForwardAxis(),
-        this.input.getTurnAxis(),
-        deltaSeconds,
-      );
-      if (this.player) {
-        this.updatePlayerCoordinates(this.player.mesh.position);
-        this.updateTestMapPlayer(this.player.mesh.position);
-      }
-      this.mammoth?.update(deltaSeconds);
-      if (this.player) {
-        world.volcano.update(deltaSeconds, this.player.mesh.position);
-        this.player.setHazardContacts(
-          world.volcano.getHazardContacts(
-            this.player.mesh.position,
-            this.player.bodyCollisionRadius,
-            this.player.bodyCollisionHeight,
-          ),
+      if (this.gameState === "playing") {
+        if (this.player) {
+          gameAudio.updateListener(this.player.mesh.position);
+          this.meteorSystem?.update(deltaSeconds, this.player.mesh.position);
+        }
+        const playerAttack = this.player?.update(
+          this.input.getForwardAxis(),
+          this.input.getTurnAxis(),
+          this.input.isSprinting(),
+          this.input.consumeAttackPressed(),
+          deltaSeconds,
         );
+        if (this.player) {
+          this.mammothHerd?.update(deltaSeconds, this.player);
+          world.alien.update(deltaSeconds, this.player);
+          world.volcano.update(deltaSeconds, this.player.mesh.position);
+        }
+        if (playerAttack) {
+          this.mammothHerd?.receiveAttack(playerAttack);
+          world.alien.receiveAttack(playerAttack);
+        }
+        if (this.player) {
+          this.updatePlayerCoordinates(this.player.mesh.position);
+          this.updateTestMapPlayer(this.player.mesh.position);
+          this.updatePlayerStatus(this.player);
+          this.player.setHazardContacts(
+            world.volcano.getHazardContacts(
+              this.player.hazardCollisionSpheres,
+            ),
+          );
+          if (world.ufo.containsEscapePoint(this.player.mesh.position)) {
+            this.completeGame(world.camera);
+          }
+        }
       }
+      world.ufo.update(deltaSeconds);
       this.scene.render();
     });
 
@@ -102,6 +139,22 @@ export class Game {
 
   private updatePlayerCoordinates(position: Readonly<Vector3>): void {
     this.playerCoordinates.value = `X ${Math.round(position.x)}\nZ ${Math.round(position.z)}`;
+  }
+
+  private updatePlayerStatus(player: Player): void {
+    const staminaRatio = player.stamina / player.maxStamina;
+    const healthRatio = player.health / player.maxHealth;
+
+    this.staminaFill.style.transform = `scaleX(${staminaRatio})`;
+    this.healthFill.style.transform = `scaleX(${healthRatio})`;
+    this.staminaMeter.setAttribute(
+      "aria-valuenow",
+      String(Math.round(player.stamina)),
+    );
+    this.healthMeter.setAttribute(
+      "aria-valuenow",
+      String(player.health),
+    );
   }
 
   private configureTestMap(
@@ -138,7 +191,7 @@ export class Game {
   }
 
   private teleportFromTestMap(event: MouseEvent): void {
-    if (!this.player) {
+    if (!this.player || this.gameState !== "playing") {
       return;
     }
 
@@ -156,6 +209,24 @@ export class Game {
     this.player.teleportTo(x, z);
     this.updatePlayerCoordinates(this.player.mesh.position);
     this.updateTestMapPlayer(this.player.mesh.position);
+  }
+
+  private completeGame(camera: ArcRotateCamera): void {
+    if (this.gameState === "completed") {
+      return;
+    }
+
+    this.gameState = "completed";
+    this.input.setEnabled(false);
+    this.player?.play("TRex_Idle");
+    camera.detachControl();
+    this.testMapSurface.disabled = true;
+    document.body.dataset.gameState = this.gameState;
+    // 추후 UFO 탑승 및 멸종 탈출 엔딩 애니메이션은 이 지점에서 시작합니다.
+  }
+
+  get isComplete(): boolean {
+    return this.gameState === "completed";
   }
 
   getPlayer(): Player {

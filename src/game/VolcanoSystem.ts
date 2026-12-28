@@ -1,72 +1,49 @@
 import { Ray } from "@babylonjs/core/Culling/ray";
+import { HotRockFactory, ImpactBursts, orientTrail, type HotRock } from "./HotRock";
+import { createLavaFlows } from "./LavaFlows";
+import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import { HazardWorld } from "./HazardWorld";
-import type { HazardContact } from "./HazardWorld";
-import {
-  PLAYER_START_POSITION,
-  VOLCANO_POSITION,
-} from "./Terrain";
+import type { HazardContact, HazardProbeSphere } from "./HazardWorld";
+import { extractWorldCollisionSurface } from "./MeshCollisionSurface";
+import { VOLCANO_POSITION } from "./Terrain";
 import type { TerrainSurface } from "./Terrain";
 
 const VOLCANO_SCALE = 1_000;
 const VOLCANO_ROTATION = -2.1;
-const PLAYER_APPROACH_DIRECTION = Math.atan2(
-  PLAYER_START_POSITION.z - VOLCANO_POSITION.z,
-  PLAYER_START_POSITION.x - VOLCANO_POSITION.x,
-);
 const SKY_COLOR = new Color3(0.29, 0.3, 0.34);
 const ASH_SKY_COLOR = new Color3(0.12, 0.05, 0.045);
 const BASE_FOG_DENSITY = 0.00003;
 const ERUPTION_LIGHT_BASE_INTENSITY = 2.2;
 const ASH_PARTICLE_CELL_SIZE = 128;
 const ASH_PARTICLE_CELL_COUNT = 4;
-const LAVA_FACE_RANGES = [
-  [86, 89],
-  [122, 133],
-  [205, 206],
-  [426, 442],
-  [450, 451],
-  [466, 468],
-  [470, 476],
-  [481, 521],
-] as const;
-
-interface LavaBomb {
-  mesh: Mesh;
+const BOMB_GRAVITY = 185;
+const LAVA_BOMB_COLLISION_ACTIVATION_DISTANCE = 420;
+const LAVA_BOMB_COLLISION_DEACTIVATION_DISTANCE = 520;
+const LAVA_BOMB_COLLISION_ACTIVATION_DISTANCE_SQUARED =
+  LAVA_BOMB_COLLISION_ACTIVATION_DISTANCE ** 2;
+const LAVA_BOMB_COLLISION_DEACTIVATION_DISTANCE_SQUARED =
+  LAVA_BOMB_COLLISION_DEACTIVATION_DISTANCE ** 2;
+interface LavaBomb extends HotRock {
   velocity: Vector3;
   radius: number;
   hazardId: number;
+  surfaceCollisionId?: number;
+  collisionSurface?: Float32Array;
   coolingSeconds: number;
   landed: boolean;
-}
-
-interface LavaGeometry {
-  hazardPositions: Float32Array;
-  overlay: Mesh;
-}
-
-interface FlowConfiguration {
-  angle: number;
-  length: number;
-  startWidth: number;
-  endWidth: number;
-  phase: number;
 }
 
 /** Owns the volcanic landmark, eruptions, lava visuals, and lava contact API. */
@@ -76,8 +53,10 @@ export class VolcanoSystem {
   private readonly terrain: TerrainSurface;
   private readonly hazards: HazardWorld;
   private readonly craterPosition: Vector3;
-  private readonly lavaTexture: RawTexture;
-  private readonly lavaBombMaterial: StandardMaterial;
+  private readonly lavaMaterial: ShaderMaterial;
+  private readonly volcanoMeshes: Mesh[];
+  private readonly rocks: HotRockFactory;
+  private readonly bursts: ImpactBursts;
   private readonly glowLayer: GlowLayer;
   private readonly eruptionLight: PointLight;
   private readonly fireBurst: ParticleSystem;
@@ -87,6 +66,7 @@ export class VolcanoSystem {
   private eruptionCooldown = 1.4;
   private secondaryBurstCooldown = -1;
   private eruptionGlow = 0;
+  private elapsed = 0;
 
   private constructor(
     scene: Scene,
@@ -94,8 +74,8 @@ export class VolcanoSystem {
     footprintRadius: number,
     hazards: HazardWorld,
     craterPosition: Vector3,
-    lavaTexture: RawTexture,
-    lavaBombMaterial: StandardMaterial,
+    lavaMaterial: ShaderMaterial,
+    volcanoMeshes: Mesh[],
     glowLayer: GlowLayer,
     eruptionLight: PointLight,
     fireBurst: ParticleSystem,
@@ -107,8 +87,10 @@ export class VolcanoSystem {
     this.footprintRadius = footprintRadius;
     this.hazards = hazards;
     this.craterPosition = craterPosition;
-    this.lavaTexture = lavaTexture;
-    this.lavaBombMaterial = lavaBombMaterial;
+    this.lavaMaterial = lavaMaterial;
+    this.volcanoMeshes = volcanoMeshes;
+    this.rocks = new HotRockFactory(scene, "volcanic-bomb");
+    this.bursts = new ImpactBursts(scene);
     this.glowLayer = glowLayer;
     this.eruptionLight = eruptionLight;
     this.fireBurst = fireBurst;
@@ -116,10 +98,7 @@ export class VolcanoSystem {
     this.cinderBurst = cinderBurst;
   }
 
-  static async create(
-    scene: Scene,
-    terrain: TerrainSurface,
-  ): Promise<VolcanoSystem> {
+  static async create(scene: Scene, terrain: TerrainSurface): Promise<VolcanoSystem> {
     const result = await ImportMeshAsync("/models/volcano.glb", scene);
     const volcano = new TransformNode("volcano", scene);
     result.meshes[0].parent = volcano;
@@ -129,10 +108,7 @@ export class VolcanoSystem {
     forceHierarchyWorldMatrices(volcano, result.meshes);
 
     const initialBounds = volcano.getHierarchyBoundingVectors();
-    const groundHeight = terrain.getHeightAt(
-      VOLCANO_POSITION.x,
-      VOLCANO_POSITION.z,
-    );
+    const groundHeight = terrain.getHeightAt(VOLCANO_POSITION.x, VOLCANO_POSITION.z);
     volcano.position.y = groundHeight - initialBounds.min.y;
     forceHierarchyWorldMatrices(volcano, result.meshes);
 
@@ -150,36 +126,25 @@ export class VolcanoSystem {
     }
 
     const finalBounds = volcano.getHierarchyBoundingVectors();
-    const footprintRadius = Math.max(
-      finalBounds.max.x - finalBounds.min.x,
-      finalBounds.max.z - finalBounds.min.z,
-    ) / 2;
+    const footprintRadius =
+      Math.max(finalBounds.max.x - finalBounds.min.x, finalBounds.max.z - finalBounds.min.z) / 2;
     const craterPosition = getCraterPosition(volcanoMeshes[0], finalBounds);
     const hazards = new HazardWorld();
-    const lavaTexture = createLavaTexture(scene);
-    const lavaMaterial = createLavaMaterial(scene, lavaTexture);
     const glowLayer = new GlowLayer("volcano-lava-glow", scene, {
       mainTextureFixedSize: 256,
       blurKernelSize: 24,
       excludeByDefault: true,
     });
-    glowLayer.intensity = 0.5;
-    const glowOccluderIds = new Set(
-      volcanoMeshes.map((mesh) => mesh.uniqueId),
-    );
-    glowLayer.customEmissiveColorSelector = (
-      mesh,
-      _subMesh,
-      material,
-      resultColor,
-    ) => {
+    glowLayer.intensity = 0.26;
+    const glowOccluderIds = new Set(volcanoMeshes.map((mesh) => mesh.uniqueId));
+    glowLayer.customEmissiveColorSelector = (mesh, _subMesh, material, resultColor) => {
       if (glowOccluderIds.has(mesh.uniqueId)) {
         resultColor.set(0, 0, 0, 1);
         return;
       }
 
       if (mesh.name === "volcanic-bomb") {
-        resultColor.set(1, 0.11, 0.008, material.alpha);
+        resultColor.set(1, 0.38, 0.045, material.alpha);
         return;
       }
 
@@ -187,80 +152,33 @@ export class VolcanoSystem {
     };
     volcanoMeshes.forEach((mesh) => glowLayer.addIncludedOnlyMesh(mesh));
 
-    const lavaGeometry = createBakedLavaGeometry(
-      scene,
-      volcanoMeshes[0],
-      lavaMaterial,
-    );
-    if (lavaGeometry) {
-      hazards.add({
-        kind: "lava",
-        source: "volcano-baked",
-        shape: {
-          type: "triangle-soup",
-          positions: lavaGeometry.hazardPositions,
-          thickness: 6,
-        },
-      });
-      glowLayer.addIncludedOnlyMesh(lavaGeometry.overlay);
-    }
-
-    const lavaFlowMeshes = createLavaFlows(
+    const { flows, material: lavaMaterial } = createLavaFlows(
       scene,
       terrain,
       volcanoMeshes,
       craterPosition,
-      lavaMaterial,
       hazards,
     );
-    lavaFlowMeshes.forEach((mesh) => glowLayer.addIncludedOnlyMesh(mesh));
-    terrain.addCollisionTriangleSurface(
-      createVolcanoCollisionSurface(volcanoMeshes),
-    );
+    flows.forEach((mesh) => glowLayer.addIncludedOnlyMesh(mesh));
     const particleTexture = createParticleTexture(scene);
     const ashParticleTexture = createAshParticleTexture(scene);
-    const continuousAsh = createContinuousAsh(
-      scene,
-      craterPosition,
-      ashParticleTexture,
-    );
+    const continuousAsh = createContinuousAsh(scene, craterPosition, ashParticleTexture);
     continuousAsh.start();
-    const ashCanopy = createAshCanopy(
-      scene,
-      craterPosition,
-      ashParticleTexture,
-    );
+    const ashCanopy = createAshCanopy(scene, craterPosition, ashParticleTexture);
     ashCanopy.start();
     const fireBurst = createFireBurst(scene, craterPosition, particleTexture);
-    const ashBurst = createAshBurst(
-      scene,
-      craterPosition,
-      ashParticleTexture,
-    );
+    const ashBurst = createAshBurst(scene, craterPosition, ashParticleTexture);
     const cinderBurst = createCinderBurst(scene, craterPosition, particleTexture);
     fireBurst.start();
     ashBurst.start();
     cinderBurst.start();
 
-    const eruptionLight = new PointLight(
-      "volcano-eruption-light",
-      craterPosition,
-      scene,
-    );
+    const eruptionLight = new PointLight("volcano-eruption-light", craterPosition, scene);
     eruptionLight.diffuse = new Color3(1, 0.085, 0.015);
     eruptionLight.specular = new Color3(1, 0.08, 0.01);
     eruptionLight.range = 4_200;
     eruptionLight.intensity = ERUPTION_LIGHT_BASE_INTENSITY;
     eruptionLight.excludedMeshes.push(...volcanoMeshes);
-
-    const lavaBombMaterial = new StandardMaterial(
-      "volcanic-bomb-material",
-      scene,
-    );
-    lavaBombMaterial.diffuseColor = new Color3(0.32, 0.035, 0.008);
-    lavaBombMaterial.emissiveColor = new Color3(1, 0.11, 0.008);
-    lavaBombMaterial.specularColor = Color3.Black();
-    lavaBombMaterial.fogEnabled = false;
 
     return new VolcanoSystem(
       scene,
@@ -268,8 +186,8 @@ export class VolcanoSystem {
       footprintRadius,
       hazards,
       craterPosition,
-      lavaTexture,
-      lavaBombMaterial,
+      lavaMaterial,
+      volcanoMeshes,
       glowLayer,
       eruptionLight,
       fireBurst,
@@ -279,9 +197,12 @@ export class VolcanoSystem {
   }
 
   update(deltaSeconds: number, playerPosition: Vector3): void {
-    this.lavaTexture.vOffset -= deltaSeconds * 0.16;
+    this.elapsed += deltaSeconds;
+    this.lavaMaterial.setFloat("time", this.elapsed);
     this.updateAtmosphere(playerPosition);
-    this.updateLavaBombs(deltaSeconds);
+    this.rocks.update(deltaSeconds);
+    this.bursts.update(deltaSeconds);
+    this.updateLavaBombs(deltaSeconds, playerPosition);
 
     this.eruptionCooldown -= deltaSeconds;
     if (this.eruptionCooldown <= 0) {
@@ -298,16 +219,11 @@ export class VolcanoSystem {
     }
 
     this.eruptionGlow = Math.max(0, this.eruptionGlow - deltaSeconds * 1.35);
-    this.eruptionLight.intensity =
-      ERUPTION_LIGHT_BASE_INTENSITY + this.eruptionGlow * 14;
+    this.eruptionLight.intensity = ERUPTION_LIGHT_BASE_INTENSITY + this.eruptionGlow * 14;
   }
 
-  getHazardContacts(
-    position: Vector3,
-    radius: number,
-    height: number,
-  ): readonly HazardContact[] {
-    return this.hazards.queryCapsule(position, radius, height);
+  getHazardContacts(bodySpheres: readonly HazardProbeSphere[]): readonly HazardContact[] {
+    return this.hazards.querySpheres(bodySpheres);
   }
 
   private erupt(secondary: boolean): void {
@@ -321,24 +237,13 @@ export class VolcanoSystem {
   private launchLavaBombs(count: number, secondary: boolean): void {
     for (let index = 0; index < count; index += 1) {
       const angle = Math.random() * Math.PI * 2;
-      const horizontalSpeed =
-        (secondary ? 105 : 145) + Math.random() * (secondary ? 170 : 270);
-      const verticalSpeed =
-        (secondary ? 390 : 520) + Math.random() * (secondary ? 250 : 390);
+      const horizontalSpeed = (secondary ? 105 : 145) + Math.random() * (secondary ? 170 : 270);
+      const verticalSpeed = (secondary ? 390 : 520) + Math.random() * (secondary ? 250 : 390);
       const radius = 16 + Math.random() * 30;
-      const mesh = MeshBuilder.CreatePolyhedron(
-        "volcanic-bomb",
-        { type: 1, size: radius },
-        this.scene,
-      );
+      const { mesh, trail } = this.rocks.create(radius);
       mesh.position.copyFrom(this.craterPosition);
       mesh.position.y += 25 + Math.random() * 35;
-      mesh.rotation.set(
-        Math.random() * Math.PI,
-        Math.random() * Math.PI,
-        Math.random() * Math.PI,
-      );
-      mesh.material = this.lavaBombMaterial;
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       mesh.applyFog = false;
       mesh.isPickable = false;
       this.glowLayer.addIncludedOnlyMesh(mesh);
@@ -351,8 +256,9 @@ export class VolcanoSystem {
           radius,
         },
       });
-      this.lavaBombs.push({
+      const bomb: LavaBomb = {
         mesh,
+        trail,
         velocity: new Vector3(
           Math.cos(angle) * horizontalSpeed,
           verticalSpeed,
@@ -362,34 +268,63 @@ export class VolcanoSystem {
         hazardId,
         coolingSeconds: 5 + Math.random() * 3,
         landed: false,
-      });
+      };
+      orientTrail(bomb, bomb.velocity, 0.78);
+      this.lavaBombs.push(bomb);
     }
   }
 
-  private updateLavaBombs(deltaSeconds: number): void {
+  private updateLavaBombs(deltaSeconds: number, playerPosition: Readonly<Vector3>): void {
     for (let index = this.lavaBombs.length - 1; index >= 0; index -= 1) {
       const bomb = this.lavaBombs[index];
+      const wasLanded = bomb.landed;
 
       if (!bomb.landed) {
-        bomb.velocity.y -= 185 * deltaSeconds;
-        bomb.mesh.position.addInPlace(bomb.velocity.scale(deltaSeconds));
+        const displacement = bomb.velocity.scale(deltaSeconds);
+        displacement.y -= 0.5 * BOMB_GRAVITY * deltaSeconds * deltaSeconds;
+        bomb.velocity.y -= BOMB_GRAVITY * deltaSeconds;
+        const position = bomb.mesh.position;
+        const inset = bomb.radius * 0.6;
+        // Test the swept lower edge against the actual cone, not just the
+        // ground below it. A fast fragment can cross a ledge in one frame.
+        if (
+          bomb.velocity.y < 0 &&
+          position.y + displacement.y < this.craterPosition.y + 300 &&
+          deltaSeconds > 0
+        ) {
+          const start = position.clone();
+          start.y -= inset;
+          const ray = new Ray(start, displacement.normalizeToNew(), displacement.length());
+          for (const mesh of this.volcanoMeshes) {
+            const hit = ray.intersectsMesh(mesh);
+            if (hit.hit && hit.pickedPoint && hit.distance <= ray.length) {
+              ray.length = hit.distance;
+              hit.pickedPoint.subtractToRef(start, displacement);
+              bomb.landed = true;
+            }
+          }
+        }
+        position.addInPlace(displacement);
         bomb.mesh.rotation.x += deltaSeconds * 2.7;
         bomb.mesh.rotation.y += deltaSeconds * 3.4;
-        const groundHeight = this.terrain.getHeightAt(
-          bomb.mesh.position.x,
-          bomb.mesh.position.z,
-        );
-        if (bomb.mesh.position.y <= groundHeight + bomb.radius * 0.38) {
-          bomb.mesh.position.y = groundHeight + bomb.radius * 0.24;
-          bomb.mesh.scaling.y = 0.34;
-          bomb.velocity.setAll(0);
+        const floor = this.terrain.getHeightAt(position.x, position.z) + inset;
+        if (position.y <= floor) {
+          position.y = floor;
           bomb.landed = true;
+        }
+        if (bomb.landed) {
+          bomb.trail.dispose();
+          this.bursts.spawn(position, bomb.radius * 0.83);
+          this.glowLayer.removeIncludedOnlyMesh(bomb.mesh);
+        } else {
+          orientTrail(bomb, bomb.velocity, Math.min(0.95, bomb.velocity.length() / 940));
         }
       } else {
         bomb.coolingSeconds -= deltaSeconds;
-        bomb.mesh.scaling.x += deltaSeconds * 0.12;
-        bomb.mesh.scaling.z += deltaSeconds * 0.12;
-        bomb.mesh.visibility = Math.min(1, bomb.coolingSeconds / 1.2);
+        bomb.mesh.metadata.heat = Math.min(1, Math.max(0, bomb.coolingSeconds * 0.26));
+        const scale = Math.max(0.001, Math.min(1, bomb.coolingSeconds / 0.85));
+        bomb.mesh.position.y += (bomb.radius * scale - bomb.mesh.scaling.y) * 0.6;
+        bomb.mesh.scaling.setAll(bomb.radius * scale);
       }
 
       this.hazards.update(bomb.hazardId, {
@@ -398,16 +333,65 @@ export class VolcanoSystem {
         shape: {
           type: "sphere",
           center: bomb.mesh.position.clone(),
-          radius: bomb.radius * (bomb.landed ? 0.72 : 1),
+          radius: bomb.mesh.scaling.x * (bomb.landed ? 0.72 : 1),
         },
       });
 
+      const distanceSquared = horizontalDistanceSquared(bomb.mesh.position, playerPosition);
+      this.updateLavaBombCollision(
+        bomb,
+        distanceSquared,
+        !bomb.landed || !wasLanded || bomb.coolingSeconds <= 0.85,
+      );
+
       if (bomb.landed && bomb.coolingSeconds <= 0) {
         this.hazards.remove(bomb.hazardId);
-        this.glowLayer.removeIncludedOnlyMesh(bomb.mesh);
+        if (bomb.surfaceCollisionId !== undefined) {
+          this.terrain.removeCollisionTriangleSurface(bomb.surfaceCollisionId);
+          bomb.surfaceCollisionId = undefined;
+        }
         bomb.mesh.dispose();
         this.lavaBombs.splice(index, 1);
       }
+    }
+  }
+
+  private updateLavaBombCollision(
+    bomb: LavaBomb,
+    distanceSquared: number,
+    transformChanged: boolean,
+  ): void {
+    if (
+      bomb.surfaceCollisionId === undefined &&
+      distanceSquared <= LAVA_BOMB_COLLISION_ACTIVATION_DISTANCE_SQUARED
+    ) {
+      bomb.collisionSurface = extractWorldCollisionSurface(
+        [bomb.mesh],
+        undefined,
+        bomb.collisionSurface,
+      );
+      if (bomb.collisionSurface.length > 0) {
+        bomb.surfaceCollisionId = this.terrain.addCollisionTriangleSurface(bomb.collisionSurface);
+      }
+      return;
+    }
+
+    if (
+      bomb.surfaceCollisionId !== undefined &&
+      distanceSquared > LAVA_BOMB_COLLISION_DEACTIVATION_DISTANCE_SQUARED
+    ) {
+      this.terrain.removeCollisionTriangleSurface(bomb.surfaceCollisionId);
+      bomb.surfaceCollisionId = undefined;
+      return;
+    }
+
+    if (bomb.surfaceCollisionId !== undefined && transformChanged) {
+      bomb.collisionSurface = extractWorldCollisionSurface(
+        [bomb.mesh],
+        undefined,
+        bomb.collisionSurface,
+      );
+      this.terrain.updateCollisionTriangleSurface(bomb.surfaceCollisionId, bomb.collisionSurface);
     }
   }
 
@@ -428,333 +412,13 @@ export class VolcanoSystem {
   }
 }
 
-function createBakedLavaGeometry(
-  scene: Scene,
-  sourceMesh: Mesh | undefined,
-  material: StandardMaterial,
-): LavaGeometry | undefined {
-  if (!sourceMesh) {
-    return undefined;
-  }
-
-  const positions = sourceMesh.getVerticesData(VertexBuffer.PositionKind);
-  const normals = sourceMesh.getVerticesData(VertexBuffer.NormalKind);
-  const indices = sourceMesh.getIndices();
-  if (
-    !positions ||
-    !normals ||
-    !indices ||
-    sourceMesh.getTotalVertices() !== 1_188 ||
-    indices.length !== 1_566
-  ) {
-    return undefined;
-  }
-
-  const worldMatrix = sourceMesh.computeWorldMatrix(true);
-  const overlayPositions: number[] = [];
-  const overlayNormals: number[] = [];
-  const overlayUvs: number[] = [];
-  const overlayIndices: number[] = [];
-  const hazardPositions: number[] = [];
-  let overlayVertex = 0;
-
-  for (const [minimumFace, maximumFace] of LAVA_FACE_RANGES) {
-    for (let face = minimumFace; face <= maximumFace; face += 1) {
-      for (let corner = 0; corner < 3; corner += 1) {
-        const vertexIndex = Number(indices[face * 3 + corner]);
-        const offset = vertexIndex * 3;
-        const localPosition = new Vector3(
-          positions[offset],
-          positions[offset + 1],
-          positions[offset + 2],
-        );
-        const localNormal = new Vector3(
-          normals[offset],
-          normals[offset + 1],
-          normals[offset + 2],
-        );
-        const worldPosition = Vector3.TransformCoordinates(
-          localPosition,
-          worldMatrix,
-        );
-        const worldNormal = Vector3.TransformNormal(localNormal, worldMatrix)
-          .normalize();
-        hazardPositions.push(
-          worldPosition.x,
-          worldPosition.y,
-          worldPosition.z,
-        );
-        worldPosition.addInPlace(worldNormal.scale(4.5));
-        overlayPositions.push(
-          worldPosition.x,
-          worldPosition.y,
-          worldPosition.z,
-        );
-        overlayNormals.push(worldNormal.x, worldNormal.y, worldNormal.z);
-        overlayUvs.push(
-          localPosition.x * 2.1 + localPosition.z * 0.55,
-          (0.58 - localPosition.y) * 4.2 + localPosition.z * 0.5,
-        );
-        overlayIndices.push(overlayVertex);
-        overlayVertex += 1;
-      }
-    }
-  }
-
-  const overlay = new Mesh("baked-volcano-lava", scene);
-  const vertexData = new VertexData();
-  vertexData.positions = overlayPositions;
-  vertexData.normals = overlayNormals;
-  vertexData.uvs = overlayUvs;
-  vertexData.indices = overlayIndices;
-  vertexData.applyToMesh(overlay);
-  overlay.material = material;
-  overlay.applyFog = false;
-  overlay.isPickable = false;
-  overlay.alwaysSelectAsActiveMesh = true;
-  return {
-    hazardPositions: new Float32Array(hazardPositions),
-    overlay,
-  };
-}
-
-function createLavaFlows(
-  scene: Scene,
-  terrain: TerrainSurface,
-  volcanoMeshes: readonly Mesh[],
-  craterPosition: Vector3,
-  lavaMaterial: StandardMaterial,
-  hazards: HazardWorld,
-): Mesh[] {
-  const configurations: readonly FlowConfiguration[] = [
-    {
-      angle: PLAYER_APPROACH_DIRECTION,
-      length: 3_350,
-      startWidth: 42,
-      endWidth: 155,
-      phase: 0.3,
-    },
-    {
-      angle: -Math.PI / 2.18,
-      length: 2_750,
-      startWidth: 32,
-      endWidth: 112,
-      phase: 2.1,
-    },
-    {
-      angle: -Math.PI * 0.97,
-      length: 2_450,
-      startWidth: 28,
-      endWidth: 92,
-      phase: 4.4,
-    },
-  ];
-  const flowMeshes: Mesh[] = [];
-  const meshSet = new Set<AbstractMesh>(volcanoMeshes);
-
-  configurations.forEach((configuration, flowIndex) => {
-    const centers: Vector3[] = [];
-    const widths: number[] = [];
-    const directionX = Math.cos(configuration.angle);
-    const directionZ = Math.sin(configuration.angle);
-    const perpendicularX = -directionZ;
-    const perpendicularZ = directionX;
-    const pointCount = 32;
-
-    for (let pointIndex = 0; pointIndex < pointCount; pointIndex += 1) {
-      const ratio = pointIndex / (pointCount - 1);
-      const distance = 45 + configuration.length * ratio;
-      const meander =
-        Math.sin(ratio * Math.PI * 5 + configuration.phase) *
-        (20 + ratio * 135);
-      const x =
-        craterPosition.x + directionX * distance + perpendicularX * meander;
-      const z =
-        craterPosition.z + directionZ * distance + perpendicularZ * meander;
-      const pickedHeight = pickVolcanoSurfaceHeight(
-        scene,
-        meshSet,
-        x,
-        z,
-        craterPosition.y,
-      );
-      const terrainHeight = terrain.getHeightAt(x, z);
-      const previousHeight = centers.at(-1)?.y ?? craterPosition.y;
-      const height =
-        pickedHeight ?? Math.max(terrainHeight + 7, previousHeight - 125);
-      centers.push(new Vector3(x, height + 7, z));
-      widths.push(
-        configuration.startWidth * (1 - ratio) +
-          configuration.endWidth * ratio,
-      );
-    }
-
-    const leftPath: Vector3[] = [];
-    const rightPath: Vector3[] = [];
-    centers.forEach((center, index) => {
-      const halfWidth = widths[index] / 2;
-      leftPath.push(
-        new Vector3(
-          center.x + perpendicularX * halfWidth,
-          center.y,
-          center.z + perpendicularZ * halfWidth,
-        ),
-      );
-      rightPath.push(
-        new Vector3(
-          center.x - perpendicularX * halfWidth,
-          center.y,
-          center.z - perpendicularZ * halfWidth,
-        ),
-      );
-    });
-
-    const ribbon = MeshBuilder.CreateRibbon(
-      `volcano-lava-flow-${flowIndex}`,
-      {
-        pathArray: [leftPath, rightPath],
-        sideOrientation: Mesh.DOUBLESIDE,
-      },
-      scene,
-    );
-    ribbon.material = lavaMaterial;
-    ribbon.applyFog = false;
-    ribbon.isPickable = false;
-    ribbon.alwaysSelectAsActiveMesh = true;
-    flowMeshes.push(ribbon);
-
-    for (let segment = 0; segment < centers.length - 1; segment += 1) {
-      hazards.add({
-        kind: "lava",
-        source: "volcano-flow",
-        shape: {
-          type: "capsule",
-          start: centers[segment],
-          end: centers[segment + 1],
-          radius: (widths[segment] + widths[segment + 1]) * 0.22,
-        },
-      });
-    }
-  });
-
-  return flowMeshes;
-}
-
-function pickVolcanoSurfaceHeight(
-  scene: Scene,
-  volcanoMeshes: ReadonlySet<AbstractMesh>,
-  x: number,
-  z: number,
-  craterHeight: number,
-): number | undefined {
-  const ray = new Ray(
-    new Vector3(x, craterHeight + 420, z),
-    Vector3.Down(),
-    4_500,
-  );
-  const pick = scene.pickWithRay(
-    ray,
-    (mesh) => volcanoMeshes.has(mesh),
-    false,
-  );
-  return pick?.hit && pick.pickedPoint ? pick.pickedPoint.y : undefined;
-}
-
-function createVolcanoCollisionSurface(
-  meshes: readonly Mesh[],
-): Float32Array {
-  const worldPositions: number[] = [];
-
-  for (const mesh of meshes) {
-    const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
-    const indices = mesh.getIndices();
-    if (!positions || !indices) {
-      continue;
-    }
-
-    const worldMatrix = mesh.computeWorldMatrix(true);
-    for (let indexOffset = 0; indexOffset < indices.length; indexOffset += 3) {
-      for (let corner = 0; corner < 3; corner += 1) {
-        const vertexOffset = Number(indices[indexOffset + corner]) * 3;
-        const worldPosition = Vector3.TransformCoordinates(
-          new Vector3(
-            positions[vertexOffset],
-            positions[vertexOffset + 1],
-            positions[vertexOffset + 2],
-          ),
-          worldMatrix,
-        );
-        worldPositions.push(worldPosition.x, worldPosition.y, worldPosition.z);
-      }
-    }
-  }
-
-  return new Float32Array(worldPositions);
-}
-
-function createLavaTexture(scene: Scene): RawTexture {
-  const width = 64;
-  const height = 128;
-  const pixels = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const wave =
-        Math.sin(x * 0.42 + y * 0.19) * 0.5 +
-        Math.sin(x * 0.13 - y * 0.31) * 0.28 +
-        Math.cos(x * 0.71 + y * 0.08) * 0.18;
-      const crack = Math.abs(Math.sin(x * 0.17 + y * 0.34 + wave * 2.8));
-      const heat = Math.max(
-        0,
-        Math.min(1, 0.2 + wave * 0.17 + Math.pow(crack, 4) * 0.82),
-      );
-      const offset = (y * width + x) * 4;
-      pixels[offset] = Math.round(58 + heat * 197);
-      pixels[offset + 1] = Math.round(5 + heat * 116);
-      pixels[offset + 2] = Math.round(1 + heat * 10);
-      pixels[offset + 3] = 255;
-    }
-  }
-  const texture = RawTexture.CreateRGBATexture(
-    pixels,
-    width,
-    height,
-    scene,
-    true,
-    false,
-    Texture.BILINEAR_SAMPLINGMODE,
-  );
-  texture.wrapU = Texture.WRAP_ADDRESSMODE;
-  texture.wrapV = Texture.WRAP_ADDRESSMODE;
-  texture.uScale = 2.4;
-  texture.vScale = 5.8;
-  return texture;
-}
-
-function createLavaMaterial(
-  scene: Scene,
-  texture: RawTexture,
-): StandardMaterial {
-  const material = new StandardMaterial("flowing-lava-material", scene);
-  material.diffuseTexture = texture;
-  material.emissiveTexture = texture;
-  material.diffuseColor = new Color3(0.58, 0.055, 0.004);
-  material.emissiveColor = new Color3(0.82, 0.12, 0.006);
-  material.specularColor = Color3.Black();
-  material.alpha = 0.82;
-  material.disableLighting = true;
-  material.backFaceCulling = true;
-  material.fogEnabled = false;
-  material.zOffset = -0.25;
-  return material;
-}
-
 function createParticleTexture(scene: Scene): RawTexture {
   const size = 64;
   const pixels = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      const normalizedX = (x + 0.5) / size * 2 - 1;
-      const normalizedY = (y + 0.5) / size * 2 - 1;
+      const normalizedX = ((x + 0.5) / size) * 2 - 1;
+      const normalizedY = ((y + 0.5) / size) * 2 - 1;
       const distance = Math.hypot(normalizedX, normalizedY);
       const alpha = Math.max(0, Math.min(1, 1 - distance));
       const softened = alpha * alpha * (3 - 2 * alpha);
@@ -796,14 +460,8 @@ function createAshParticleTexture(scene: Scene): RawTexture {
       const cellX = Math.floor(x / ASH_PARTICLE_CELL_SIZE);
       const cellY = Math.floor(y / ASH_PARTICLE_CELL_SIZE);
       const cellIndex = cellY * cellsPerAxis + cellX;
-      const normalizedX =
-        (((x % ASH_PARTICLE_CELL_SIZE) + 0.5) / ASH_PARTICLE_CELL_SIZE) *
-          2 -
-        1;
-      const normalizedY =
-        (((y % ASH_PARTICLE_CELL_SIZE) + 0.5) / ASH_PARTICLE_CELL_SIZE) *
-          2 -
-        1;
+      const normalizedX = (((x % ASH_PARTICLE_CELL_SIZE) + 0.5) / ASH_PARTICLE_CELL_SIZE) * 2 - 1;
+      const normalizedY = (((y % ASH_PARTICLE_CELL_SIZE) + 0.5) / ASH_PARTICLE_CELL_SIZE) * 2 - 1;
       let density = 0;
 
       for (const lobe of cellLobes[cellIndex]) {
@@ -815,37 +473,23 @@ function createAshParticleTexture(scene: Scene): RawTexture {
         density += influence * influence * lobe.density;
       }
 
-      const distanceFromCenter = Math.hypot(
-        normalizedX * 0.93,
-        normalizedY,
-      );
+      const distanceFromCenter = Math.hypot(normalizedX * 0.93, normalizedY);
       const edgeFade = 1 - smoothstep(0.55, 1.05, distanceFromCenter);
       const turbulence = Math.max(
         0.52,
         Math.min(
           1,
           0.79 +
-            Math.sin(
-              normalizedX * 18 + normalizedY * 11 + cellIndex * 1.9,
-            ) *
-              0.1 +
-            Math.sin(
-              normalizedX * 37 - normalizedY * 29 - cellIndex * 2.3,
-            ) *
-              0.07 +
-            Math.cos(
-              normalizedX * 9 - normalizedY * 31 + cellIndex * 1.4,
-            ) *
-              0.04,
+            Math.sin(normalizedX * 18 + normalizedY * 11 + cellIndex * 1.9) * 0.1 +
+            Math.sin(normalizedX * 37 - normalizedY * 29 - cellIndex * 2.3) * 0.07 +
+            Math.cos(normalizedX * 9 - normalizedY * 31 + cellIndex * 1.4) * 0.04,
         ),
       );
       const alpha = Math.max(
         0,
         Math.min(
           1,
-          Math.pow(Math.min(1, density * 0.9), 0.8) *
-            Math.pow(edgeFade, 1.25) *
-            turbulence,
+          Math.pow(Math.min(1, density * 0.9), 0.8) * Math.pow(edgeFade, 1.25) * turbulence,
         ),
       );
       const offset = (y * size + x) * 4;
@@ -880,18 +524,8 @@ function configureAshSpriteSheet(system: ParticleSystem): void {
   system.spriteCellChangeSpeed = 0;
 }
 
-function createContinuousAsh(
-  scene: Scene,
-  crater: Vector3,
-  texture: RawTexture,
-): ParticleSystem {
-  const system = new ParticleSystem(
-    "continuous-volcanic-ash",
-    360,
-    scene,
-    undefined,
-    true,
-  );
+function createContinuousAsh(scene: Scene, crater: Vector3, texture: RawTexture): ParticleSystem {
+  const system = new ParticleSystem("continuous-volcanic-ash", 360, scene, undefined, true);
   configureAshSpriteSheet(system);
   system.particleTexture = texture;
   system.emitter = crater.clone();
@@ -936,18 +570,8 @@ function createContinuousAsh(
   return system;
 }
 
-function createAshCanopy(
-  scene: Scene,
-  crater: Vector3,
-  texture: RawTexture,
-): ParticleSystem {
-  const system = new ParticleSystem(
-    "volcanic-ash-canopy",
-    240,
-    scene,
-    undefined,
-    true,
-  );
+function createAshCanopy(scene: Scene, crater: Vector3, texture: RawTexture): ParticleSystem {
+  const system = new ParticleSystem("volcanic-ash-canopy", 240, scene, undefined, true);
   configureAshSpriteSheet(system);
   system.particleTexture = texture;
   system.emitter = new Vector3(crater.x, crater.y + 520, crater.z);
@@ -991,11 +615,7 @@ function createAshCanopy(
   return system;
 }
 
-function createFireBurst(
-  scene: Scene,
-  crater: Vector3,
-  texture: RawTexture,
-): ParticleSystem {
+function createFireBurst(scene: Scene, crater: Vector3, texture: RawTexture): ParticleSystem {
   const system = new ParticleSystem("volcanic-fire-burst", 180, scene);
   system.particleTexture = texture;
   system.emitter = crater.clone();
@@ -1017,18 +637,8 @@ function createFireBurst(
   return system;
 }
 
-function createAshBurst(
-  scene: Scene,
-  crater: Vector3,
-  texture: RawTexture,
-): ParticleSystem {
-  const system = new ParticleSystem(
-    "volcanic-ash-burst",
-    170,
-    scene,
-    undefined,
-    true,
-  );
+function createAshBurst(scene: Scene, crater: Vector3, texture: RawTexture): ParticleSystem {
+  const system = new ParticleSystem("volcanic-ash-burst", 170, scene, undefined, true);
   configureAshSpriteSheet(system);
   system.particleTexture = texture;
   system.emitter = new Vector3(crater.x, crater.y + 35, crater.z);
@@ -1067,11 +677,7 @@ function createAshBurst(
   return system;
 }
 
-function createCinderBurst(
-  scene: Scene,
-  crater: Vector3,
-  texture: RawTexture,
-): ParticleSystem {
+function createCinderBurst(scene: Scene, crater: Vector3, texture: RawTexture): ParticleSystem {
   const system = new ParticleSystem("volcanic-cinder-burst", 120, scene);
   system.particleTexture = texture;
   system.emitter = new Vector3(crater.x, crater.y + 15, crater.z);
@@ -1093,7 +699,10 @@ function createCinderBurst(
   return system;
 }
 
-function getCraterPosition(mesh: Mesh | undefined, bounds: { min: Vector3; max: Vector3 }): Vector3 {
+function getCraterPosition(
+  mesh: Mesh | undefined,
+  bounds: { min: Vector3; max: Vector3 },
+): Vector3 {
   if (!mesh) {
     return new Vector3(
       (bounds.min.x + bounds.max.x) / 2,
@@ -1102,27 +711,24 @@ function getCraterPosition(mesh: Mesh | undefined, bounds: { min: Vector3; max: 
     );
   }
   const localCrater = new Vector3(0.014826, 0.49497, 0.07002);
-  const crater = Vector3.TransformCoordinates(
-    localCrater,
-    mesh.computeWorldMatrix(true),
-  );
+  const crater = Vector3.TransformCoordinates(localCrater, mesh.computeWorldMatrix(true));
   crater.y += 42;
   return crater;
 }
 
-function forceHierarchyWorldMatrices(
-  root: TransformNode,
-  meshes: readonly AbstractMesh[],
-): void {
+function forceHierarchyWorldMatrices(root: TransformNode, meshes: readonly AbstractMesh[]): void {
   root.computeWorldMatrix(true);
   meshes.forEach((mesh) => mesh.computeWorldMatrix(true));
 }
 
+function horizontalDistanceSquared(first: Readonly<Vector3>, second: Readonly<Vector3>): number {
+  const deltaX = first.x - second.x;
+  const deltaZ = first.z - second.z;
+  return deltaX * deltaX + deltaZ * deltaZ;
+}
+
 function smoothstep(minimum: number, maximum: number, value: number): number {
-  const amount = Math.max(
-    0,
-    Math.min(1, (value - minimum) / (maximum - minimum)),
-  );
+  const amount = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
   return amount * amount * (3 - 2 * amount);
 }
 

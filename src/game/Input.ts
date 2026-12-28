@@ -1,5 +1,7 @@
 export class Input {
   private readonly pressedKeys = new Set<string>();
+  private attackQueued = false;
+  private enabled = true;
 
   constructor() {
     window.addEventListener("keydown", this.handleKeyDown);
@@ -8,6 +10,9 @@ export class Input {
   }
 
   getForwardAxis(): number {
+    if (!this.enabled) {
+      return 0;
+    }
     return (
       (this.pressedKeys.has("KeyW") ? 1 : 0) -
       (this.pressedKeys.has("KeyS") ? 1 : 0)
@@ -15,13 +20,51 @@ export class Input {
   }
 
   getTurnAxis(): number {
+    if (!this.enabled) {
+      return 0;
+    }
     return (
       (this.pressedKeys.has("KeyD") ? 1 : 0) -
       (this.pressedKeys.has("KeyA") ? 1 : 0)
     );
   }
 
+  isSprinting(): boolean {
+    if (!this.enabled) {
+      return false;
+    }
+    return (
+      this.pressedKeys.has("ShiftLeft") || this.pressedKeys.has("ShiftRight")
+    );
+  }
+
+  consumeAttackPressed(): boolean {
+    if (!this.enabled) {
+      this.attackQueued = false;
+      return false;
+    }
+    const attackPressed = this.attackQueued;
+    this.attackQueued = false;
+    return attackPressed;
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.clear();
+    }
+  }
+
   private handleKeyDown = (event: KeyboardEvent): void => {
+    if (!this.enabled) {
+      return;
+    }
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.attackQueued = true;
+      }
+    }
     this.pressedKeys.add(event.code);
   };
 
@@ -30,6 +73,11 @@ export class Input {
   };
 
   private handleWindowBlur = (): void => {
-    this.pressedKeys.clear();
+    this.clear();
   };
+
+  private clear(): void {
+    this.pressedKeys.clear();
+    this.attackQueued = false;
+  }
 }

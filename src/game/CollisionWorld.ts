@@ -22,6 +22,11 @@ interface StoredTriangle {
   cellKeys: readonly string[];
 }
 
+interface StoredTriangleSurface {
+  positionCount: number;
+  triangleIds: readonly number[];
+}
+
 /** Lightweight broad-phase and sliding collision for thousands of static props. */
 export class CollisionWorld {
   private static readonly cellSize = 96;
@@ -29,8 +34,10 @@ export class CollisionWorld {
   private readonly triangleCells = new Map<string, Set<number>>();
   private readonly obstacles = new Map<number, StoredObstacle>();
   private readonly triangles = new Map<number, StoredTriangle>();
+  private readonly triangleSurfaces = new Map<number, StoredTriangleSurface>();
   private nextId = 1;
   private nextTriangleId = 1;
+  private nextTriangleSurfaceId = 1;
 
   add(obstacle: CollisionObstacle): number {
     const id = this.nextId;
@@ -45,37 +52,93 @@ export class CollisionWorld {
     return id;
   }
 
-  addTriangleSurface(positions: Float32Array): void {
-    if (positions.length % 9 !== 0) {
-      throw new Error("충돌 표면의 위치 데이터는 삼각형 단위여야 합니다.");
-    }
+  addTriangleSurface(positions: Float32Array): number {
+    this.validateTrianglePositions(positions);
+
+    const surfaceId = this.nextTriangleSurfaceId;
+    this.nextTriangleSurfaceId += 1;
+    const triangleIds: number[] = [];
 
     for (let offset = 0; offset < positions.length; offset += 9) {
       const id = this.nextTriangleId;
       this.nextTriangleId += 1;
-      const triangle: StoredTriangle = {
-        id,
-        a: new Vector3(
-          positions[offset],
-          positions[offset + 1],
-          positions[offset + 2],
-        ),
-        b: new Vector3(
-          positions[offset + 3],
-          positions[offset + 4],
-          positions[offset + 5],
-        ),
-        c: new Vector3(
-          positions[offset + 6],
-          positions[offset + 7],
-          positions[offset + 8],
-        ),
-        cellKeys: [],
-      };
+      const triangle = this.createStoredTriangle(id, positions, offset);
       triangle.cellKeys = this.getTriangleCellKeys(triangle);
       this.triangles.set(id, triangle);
       this.addTriangleToCells(triangle);
+      triangleIds.push(id);
     }
+
+    this.triangleSurfaces.set(surfaceId, {
+      positionCount: positions.length,
+      triangleIds,
+    });
+    return surfaceId;
+  }
+
+  updateTriangleSurface(id: number, positions: Float32Array): void {
+    this.validateTrianglePositions(positions);
+    const surface = this.triangleSurfaces.get(id);
+    if (!surface) {
+      return;
+    }
+    if (positions.length !== surface.positionCount) {
+      throw new Error(
+        "충돌 표면을 갱신할 때는 기존과 같은 수의 삼각형이 필요합니다.",
+      );
+    }
+
+    for (
+      let triangleIndex = 0;
+      triangleIndex < surface.triangleIds.length;
+      triangleIndex += 1
+    ) {
+      const triangle = this.triangles.get(surface.triangleIds[triangleIndex]);
+      if (!triangle) {
+        continue;
+      }
+
+      const offset = triangleIndex * 9;
+      triangle.a.set(
+        positions[offset],
+        positions[offset + 1],
+        positions[offset + 2],
+      );
+      triangle.b.set(
+        positions[offset + 3],
+        positions[offset + 4],
+        positions[offset + 5],
+      );
+      triangle.c.set(
+        positions[offset + 6],
+        positions[offset + 7],
+        positions[offset + 8],
+      );
+
+      const nextCellKeys = this.getTriangleCellKeys(triangle);
+      if (!haveSameCellKeys(triangle.cellKeys, nextCellKeys)) {
+        this.removeTriangleFromCells(triangle);
+        triangle.cellKeys = nextCellKeys;
+        this.addTriangleToCells(triangle);
+      }
+    }
+  }
+
+  removeTriangleSurface(id: number): void {
+    const surface = this.triangleSurfaces.get(id);
+    if (!surface) {
+      return;
+    }
+
+    for (const triangleId of surface.triangleIds) {
+      const triangle = this.triangles.get(triangleId);
+      if (!triangle) {
+        continue;
+      }
+      this.removeTriangleFromCells(triangle);
+      this.triangles.delete(triangleId);
+    }
+    this.triangleSurfaces.delete(id);
   }
 
   update(id: number, obstacle: CollisionObstacle): void {
@@ -108,6 +171,7 @@ export class CollisionWorld {
     position: Vector3,
     playerRadius: number,
     playerHeight: number,
+    ignoredObstacleIds?: ReadonlySet<number>,
   ): void {
     const nearbyIds = this.getNearbyObstacleIds(
       position.x,
@@ -124,6 +188,9 @@ export class CollisionWorld {
       let hadCollision = false;
 
       for (const id of nearbyIds) {
+        if (ignoredObstacleIds?.has(id)) {
+          continue;
+        }
         const obstacle = this.obstacles.get(id);
         if (!obstacle) {
           continue;
@@ -293,6 +360,48 @@ export class CollisionWorld {
     }
   }
 
+  private removeTriangleFromCells(triangle: StoredTriangle): void {
+    for (const key of triangle.cellKeys) {
+      const ids = this.triangleCells.get(key);
+      ids?.delete(triangle.id);
+      if (ids?.size === 0) {
+        this.triangleCells.delete(key);
+      }
+    }
+  }
+
+  private createStoredTriangle(
+    id: number,
+    positions: Float32Array,
+    offset: number,
+  ): StoredTriangle {
+    return {
+      id,
+      a: new Vector3(
+        positions[offset],
+        positions[offset + 1],
+        positions[offset + 2],
+      ),
+      b: new Vector3(
+        positions[offset + 3],
+        positions[offset + 4],
+        positions[offset + 5],
+      ),
+      c: new Vector3(
+        positions[offset + 6],
+        positions[offset + 7],
+        positions[offset + 8],
+      ),
+      cellKeys: [],
+    };
+  }
+
+  private validateTrianglePositions(positions: Float32Array): void {
+    if (positions.length % 9 !== 0) {
+      throw new Error("충돌 표면의 위치 데이터는 삼각형 단위여야 합니다.");
+    }
+  }
+
   private resolveTriangle(
     position: Vector3,
     radius: number,
@@ -456,4 +565,19 @@ function pointInPolygonXZ(
     }
   }
   return inside;
+}
+
+function haveSameCellKeys(
+  first: readonly string[],
+  second: readonly string[],
+): boolean {
+  if (first.length !== second.length) {
+    return false;
+  }
+  for (let index = 0; index < first.length; index += 1) {
+    if (first[index] !== second[index]) {
+      return false;
+    }
+  }
+  return true;
 }

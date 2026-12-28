@@ -39,29 +39,47 @@ export interface HazardContact {
   point: Vector3;
 }
 
+export interface HazardProbeSphere {
+  center: Vector3;
+  radius: number;
+}
+
+interface HazardBounds {
+  minimumX: number;
+  maximumX: number;
+  minimumY: number;
+  maximumY: number;
+  minimumZ: number;
+  maximumZ: number;
+}
+
 /**
  * Contact-only environmental hazards. Unlike CollisionWorld, this never moves
  * the player, so later gameplay can decide what touching lava should do.
  */
 export class HazardWorld {
   private readonly hazards = new Map<number, HazardDefinition>();
+  private readonly hazardBounds = new Map<number, HazardBounds>();
   private nextId = 1;
 
   add(definition: HazardDefinition): number {
     const id = this.nextId;
     this.nextId += 1;
     this.hazards.set(id, definition);
+    this.hazardBounds.set(id, getHazardBounds(definition.shape));
     return id;
   }
 
   update(id: number, definition: HazardDefinition): void {
     if (this.hazards.has(id)) {
       this.hazards.set(id, definition);
+      this.hazardBounds.set(id, getHazardBounds(definition.shape));
     }
   }
 
   remove(id: number): void {
     this.hazards.delete(id);
+    this.hazardBounds.delete(id);
   }
 
   queryCapsule(
@@ -87,6 +105,18 @@ export class HazardWorld {
       if (definition.enabled === false) {
         continue;
       }
+      const bounds = this.hazardBounds.get(hazardId);
+      if (
+        bounds &&
+        !capsuleIntersectsBounds(
+          feetPosition,
+          radius,
+          height,
+          bounds,
+        )
+      ) {
+        continue;
+      }
 
       const point = getContactPoint(
         playerStart,
@@ -108,6 +138,129 @@ export class HazardWorld {
 
     return contacts;
   }
+
+  querySpheres(
+    spheres: readonly HazardProbeSphere[],
+  ): readonly HazardContact[] {
+    const contacts: HazardContact[] = [];
+
+    for (const [hazardId, definition] of this.hazards) {
+      if (definition.enabled === false) {
+        continue;
+      }
+      const bounds = this.hazardBounds.get(hazardId);
+
+      for (const sphere of spheres) {
+        if (
+          bounds &&
+          !sphereIntersectsBounds(sphere.center, sphere.radius, bounds)
+        ) {
+          continue;
+        }
+
+        const point = getContactPoint(
+          sphere.center,
+          sphere.center,
+          sphere.center.y - sphere.radius,
+          sphere.center.y + sphere.radius,
+          sphere.radius,
+          definition.shape,
+        );
+        if (!point) {
+          continue;
+        }
+
+        contacts.push({
+          hazardId,
+          kind: definition.kind,
+          source: definition.source,
+          point,
+        });
+        break;
+      }
+    }
+
+    return contacts;
+  }
+}
+
+function getHazardBounds(shape: HazardShape): HazardBounds {
+  if (shape.type === "sphere") {
+    return {
+      minimumX: shape.center.x - shape.radius,
+      maximumX: shape.center.x + shape.radius,
+      minimumY: shape.center.y - shape.radius,
+      maximumY: shape.center.y + shape.radius,
+      minimumZ: shape.center.z - shape.radius,
+      maximumZ: shape.center.z + shape.radius,
+    };
+  }
+
+  if (shape.type === "capsule") {
+    return {
+      minimumX: Math.min(shape.start.x, shape.end.x) - shape.radius,
+      maximumX: Math.max(shape.start.x, shape.end.x) + shape.radius,
+      minimumY: Math.min(shape.start.y, shape.end.y) - shape.radius,
+      maximumY: Math.max(shape.start.y, shape.end.y) + shape.radius,
+      minimumZ: Math.min(shape.start.z, shape.end.z) - shape.radius,
+      maximumZ: Math.max(shape.start.z, shape.end.z) + shape.radius,
+    };
+  }
+
+  let minimumX = Number.POSITIVE_INFINITY;
+  let maximumX = Number.NEGATIVE_INFINITY;
+  let minimumY = Number.POSITIVE_INFINITY;
+  let maximumY = Number.NEGATIVE_INFINITY;
+  let minimumZ = Number.POSITIVE_INFINITY;
+  let maximumZ = Number.NEGATIVE_INFINITY;
+  for (let offset = 0; offset + 2 < shape.positions.length; offset += 3) {
+    minimumX = Math.min(minimumX, shape.positions[offset]);
+    maximumX = Math.max(maximumX, shape.positions[offset]);
+    minimumY = Math.min(minimumY, shape.positions[offset + 1]);
+    maximumY = Math.max(maximumY, shape.positions[offset + 1]);
+    minimumZ = Math.min(minimumZ, shape.positions[offset + 2]);
+    maximumZ = Math.max(maximumZ, shape.positions[offset + 2]);
+  }
+
+  return {
+    minimumX: minimumX - shape.thickness,
+    maximumX: maximumX + shape.thickness,
+    minimumY: minimumY - shape.thickness,
+    maximumY: maximumY + shape.thickness,
+    minimumZ: minimumZ - shape.thickness,
+    maximumZ: maximumZ + shape.thickness,
+  };
+}
+
+function capsuleIntersectsBounds(
+  feetPosition: Readonly<Vector3>,
+  radius: number,
+  height: number,
+  bounds: HazardBounds,
+): boolean {
+  return !(
+    feetPosition.x + radius < bounds.minimumX ||
+    feetPosition.x - radius > bounds.maximumX ||
+    feetPosition.y + height < bounds.minimumY ||
+    feetPosition.y > bounds.maximumY ||
+    feetPosition.z + radius < bounds.minimumZ ||
+    feetPosition.z - radius > bounds.maximumZ
+  );
+}
+
+function sphereIntersectsBounds(
+  center: Readonly<Vector3>,
+  radius: number,
+  bounds: HazardBounds,
+): boolean {
+  return !(
+    center.x + radius < bounds.minimumX ||
+    center.x - radius > bounds.maximumX ||
+    center.y + radius < bounds.minimumY ||
+    center.y - radius > bounds.maximumY ||
+    center.z + radius < bounds.minimumZ ||
+    center.z - radius > bounds.maximumZ
+  );
 }
 
 function getContactPoint(

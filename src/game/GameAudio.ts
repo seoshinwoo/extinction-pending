@@ -1,0 +1,237 @@
+export type GameSound =
+  | "alienDash"
+  | "alienDie"
+  | "alienEncounter"
+  | "meteorImpact"
+  | "dinoAttack"
+  | "dinoDie"
+  | "dinoWalk"
+  | "mammothAttack"
+  | "mammothDie"
+  | "mammothRoar"
+  | "mammothWalk";
+
+interface PositionLike {
+  readonly x: number;
+  readonly z: number;
+}
+
+interface SoundDefinition {
+  readonly url: string;
+  readonly volume: number;
+  readonly maximumDistance: number;
+}
+
+const SOUNDS: Record<GameSound, SoundDefinition> = {
+  alienDash: { url: "/sounds/alien_dash.wav", volume: 0.72, maximumDistance: 1_250 },
+  alienDie: { url: "/sounds/alien_die.wav", volume: 0.82, maximumDistance: 1_500 },
+  alienEncounter: { url: "/sounds/alien_encounter.wav", volume: 0.68, maximumDistance: 1_800 },
+  meteorImpact: { url: "/sounds/commet.wav", volume: 0.58, maximumDistance: 1_650 },
+  dinoAttack: { url: "/sounds/dino_attack.wav", volume: 0.78, maximumDistance: 900 },
+  dinoDie: { url: "/sounds/dino_die.wav", volume: 0.9, maximumDistance: 1_200 },
+  dinoWalk: { url: "/sounds/dino_walk.wav", volume: 0.42, maximumDistance: 850 },
+  mammothAttack: { url: "/sounds/mammoth_attack.wav", volume: 0.72, maximumDistance: 1_100 },
+  mammothDie: { url: "/sounds/mammoth_die.wav", volume: 0.82, maximumDistance: 1_350 },
+  mammothRoar: { url: "/sounds/mammoth_roar.wav", volume: 0.68, maximumDistance: 1_500 },
+  mammothWalk: { url: "/sounds/mammoth_walk.wav", volume: 0.34, maximumDistance: 850 },
+};
+
+const MINIMUM_AUDIBLE_VOLUME = 0.008;
+
+export class SpatialSoundLoop {
+  readonly element: HTMLAudioElement;
+  readonly baseVolume: number;
+  readonly maximumDistance: number;
+  private readonly audioSystem: GameAudio;
+  private active = false;
+  private disposed = false;
+  private readonly position = { x: 0, z: 0 };
+
+  constructor(
+    audioSystem: GameAudio,
+    element: HTMLAudioElement,
+    baseVolume: number,
+    maximumDistance: number,
+  ) {
+    this.audioSystem = audioSystem;
+    this.element = element;
+    this.baseVolume = baseVolume;
+    this.maximumDistance = maximumDistance;
+  }
+
+  setActive(active: boolean): void {
+    if (this.disposed || this.active === active) {
+      return;
+    }
+    this.active = active;
+    this.audioSystem.refreshLoop(this);
+  }
+
+  setPosition(position: PositionLike): void {
+    this.position.x = position.x;
+    this.position.z = position.z;
+    this.audioSystem.refreshLoop(this);
+  }
+
+  setPlaybackRate(rate: number): void {
+    this.element.playbackRate = Math.max(0.5, Math.min(2, rate));
+  }
+
+  get emitterPosition(): PositionLike {
+    return this.position;
+  }
+
+  get isActive(): boolean {
+    return this.active;
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.active = false;
+    this.element.pause();
+    this.audioSystem.removeLoop(this);
+  }
+}
+
+class GameAudio {
+  private readonly listenerPosition = { x: 0, z: 0 };
+  private readonly loops = new Set<SpatialSoundLoop>();
+  private readonly playingOneShots = new Set<HTMLAudioElement>();
+  private readonly backgroundMusic = createLoopingAudio(
+    "/sounds/extinction_pending_bg.mp3",
+    0.26,
+  );
+  private readonly volcanoAmbience = createLoopingAudio(
+    "/sounds/volcano_erupting.wav",
+    0.2,
+  );
+  private ambientRequested = false;
+  private unlocked = false;
+
+  constructor() {
+    const unlock = (): void => {
+      this.unlocked = true;
+      this.playRequestedAudio();
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+  }
+
+  startAmbient(): void {
+    this.ambientRequested = true;
+    this.playRequestedAudio();
+  }
+
+  updateListener(position: PositionLike): void {
+    this.listenerPosition.x = position.x;
+    this.listenerPosition.z = position.z;
+    for (const loop of this.loops) {
+      this.refreshLoop(loop);
+    }
+  }
+
+  play(sound: GameSound, position?: PositionLike): void {
+    if (!this.unlocked) {
+      return;
+    }
+
+    const definition = SOUNDS[sound];
+    const volume = position
+      ? this.getSpatialVolume(
+          position,
+          definition.volume,
+          definition.maximumDistance,
+        )
+      : definition.volume;
+    if (volume < MINIMUM_AUDIBLE_VOLUME) {
+      return;
+    }
+
+    const element = new Audio(definition.url);
+    element.preload = "auto";
+    element.volume = volume;
+    this.playingOneShots.add(element);
+    const release = (): void => {
+      this.playingOneShots.delete(element);
+    };
+    element.addEventListener("ended", release, { once: true });
+    element.addEventListener("error", release, { once: true });
+    void element.play().catch(release);
+  }
+
+  createSpatialLoop(sound: GameSound): SpatialSoundLoop {
+    const definition = SOUNDS[sound];
+    const loop = new SpatialSoundLoop(
+      this,
+      createLoopingAudio(definition.url, 0),
+      definition.volume,
+      definition.maximumDistance,
+    );
+    this.loops.add(loop);
+    return loop;
+  }
+
+  refreshLoop(loop: SpatialSoundLoop): void {
+    if (!loop.isActive || !this.unlocked) {
+      loop.element.pause();
+      return;
+    }
+
+    const volume = this.getSpatialVolume(
+      loop.emitterPosition,
+      loop.baseVolume,
+      loop.maximumDistance,
+    );
+    loop.element.volume = volume;
+    if (volume < MINIMUM_AUDIBLE_VOLUME) {
+      loop.element.pause();
+      return;
+    }
+    if (loop.element.paused) {
+      void loop.element.play().catch(() => undefined);
+    }
+  }
+
+  removeLoop(loop: SpatialSoundLoop): void {
+    this.loops.delete(loop);
+  }
+
+  private playRequestedAudio(): void {
+    if (!this.unlocked) {
+      return;
+    }
+    if (this.ambientRequested) {
+      void this.backgroundMusic.play().catch(() => undefined);
+      void this.volcanoAmbience.play().catch(() => undefined);
+    }
+    for (const loop of this.loops) {
+      this.refreshLoop(loop);
+    }
+  }
+
+  private getSpatialVolume(
+    position: PositionLike,
+    baseVolume: number,
+    maximumDistance: number,
+  ): number {
+    const distance = Math.hypot(
+      position.x - this.listenerPosition.x,
+      position.z - this.listenerPosition.z,
+    );
+    const ratio = Math.max(0, 1 - distance / maximumDistance);
+    return Math.min(1, baseVolume * ratio * ratio);
+  }
+}
+
+function createLoopingAudio(url: string, volume: number): HTMLAudioElement {
+  const element = new Audio(url);
+  element.loop = true;
+  element.preload = "auto";
+  element.volume = volume;
+  return element;
+}
+
+export const gameAudio = new GameAudio();

@@ -1,0 +1,1 @@
+import{t as e}from"./openpbrMaterialLoadingAdapter-Bp2FIT5m.js";export{e as OpenPBRMaterialLoadingAdapter};

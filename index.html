@@ -27,6 +27,40 @@
       </output>
     </aside>
     <aside class="test-map" aria-label="테스트용 게임 맵">
+      <div class="player-status" aria-label="플레이어 상태">
+        <div class="player-status__row">
+          <span class="player-status__label">STAMINA</span>
+          <div
+            class="player-status__meter player-status__meter--stamina"
+            role="progressbar"
+            aria-label="기력"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="100"
+          >
+            <span
+              class="player-status__fill player-status__fill--stamina"
+              aria-hidden="true"
+            ></span>
+          </div>
+        </div>
+        <div class="player-status__row">
+          <span class="player-status__label">HP</span>
+          <div
+            class="player-status__meter player-status__meter--health"
+            role="progressbar"
+            aria-label="체력"
+            aria-valuemin="0"
+            aria-valuemax="10"
+            aria-valuenow="10"
+          >
+            <span
+              class="player-status__fill player-status__fill--health"
+              aria-hidden="true"
+            ></span>
+          </div>
+        </div>
+      </div>
       <div class="test-map__label">MAP · CLICK TO TELEPORT</div>
       <button class="test-map__surface" type="button" aria-label="클릭한 맵 좌표로 순간이동">
         <span class="test-map__volcano" aria-hidden="true"></span>
