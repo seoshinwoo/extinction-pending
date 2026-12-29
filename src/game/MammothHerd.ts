@@ -29,7 +29,7 @@ export class MammothHerd {
     volcanoFootprintRadius: number,
   ): Promise<MammothHerd> {
     const asset = await LoadAssetContainerAsync(
-      "/models/mammoth.glb",
+      `${import.meta.env.BASE_URL}models/mammoth.glb`,
       scene,
     );
     const allowedPosition = createAllowedMammothRegion(

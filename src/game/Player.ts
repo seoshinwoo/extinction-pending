@@ -95,7 +95,10 @@ export class Player {
   }
 
   static async create(scene: Scene, terrain: TerrainSurface): Promise<Player> {
-    const result = await ImportMeshAsync("/models/Trex_bighead.glb", scene);
+    const result = await ImportMeshAsync(
+      `${import.meta.env.BASE_URL}models/Trex_bighead.glb`,
+      scene,
+    );
     const model = result.meshes[0];
     const playerRoot = new TransformNode("player", scene);
     playerRoot.scaling.setAll(PLAYER_SCALE);

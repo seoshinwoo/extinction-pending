@@ -99,7 +99,10 @@ export class VolcanoSystem {
   }
 
   static async create(scene: Scene, terrain: TerrainSurface): Promise<VolcanoSystem> {
-    const result = await ImportMeshAsync("/models/volcano.glb", scene);
+    const result = await ImportMeshAsync(
+      `${import.meta.env.BASE_URL}models/volcano.glb`,
+      scene,
+    );
     const volcano = new TransformNode("volcano", scene);
     result.meshes[0].parent = volcano;
     volcano.position.set(VOLCANO_POSITION.x, 0, VOLCANO_POSITION.z);

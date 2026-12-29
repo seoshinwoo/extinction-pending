@@ -113,7 +113,10 @@ export class EscapeUfo {
     terrain: TerrainSurface,
     shadows: ShadowGenerator,
   ): Promise<EscapeUfo> {
-    const result = await ImportMeshAsync("/models/ufo.glb", scene);
+    const result = await ImportMeshAsync(
+      `${import.meta.env.BASE_URL}models/ufo.glb`,
+      scene,
+    );
 
     // 에셋에 포함된 테스트용 흰 정육면체는 바운드와 충돌 계산 전에 제거합니다.
     for (const mesh of result.meshes) {

@@ -22,18 +22,20 @@ interface SoundDefinition {
   readonly maximumDistance: number;
 }
 
+const SOUND_BASE_URL = `${import.meta.env.BASE_URL}sounds/`;
+
 const SOUNDS: Record<GameSound, SoundDefinition> = {
-  alienDash: { url: "/sounds/alien_dash.wav", volume: 0.72, maximumDistance: 1_250 },
-  alienDie: { url: "/sounds/alien_die.wav", volume: 0.82, maximumDistance: 1_500 },
-  alienEncounter: { url: "/sounds/alien_encounter.wav", volume: 0.68, maximumDistance: 1_800 },
-  meteorImpact: { url: "/sounds/commet.wav", volume: 0.58, maximumDistance: 1_650 },
-  dinoAttack: { url: "/sounds/dino_attack.wav", volume: 0.78, maximumDistance: 900 },
-  dinoDie: { url: "/sounds/dino_die.wav", volume: 0.9, maximumDistance: 1_200 },
-  dinoWalk: { url: "/sounds/dino_walk.wav", volume: 0.42, maximumDistance: 850 },
-  mammothAttack: { url: "/sounds/mammoth_attack.wav", volume: 0.72, maximumDistance: 1_100 },
-  mammothDie: { url: "/sounds/mammoth_die.wav", volume: 0.82, maximumDistance: 1_350 },
-  mammothRoar: { url: "/sounds/mammoth_roar.wav", volume: 0.68, maximumDistance: 1_500 },
-  mammothWalk: { url: "/sounds/mammoth_walk.wav", volume: 0.34, maximumDistance: 850 },
+  alienDash: { url: `${SOUND_BASE_URL}alien_dash.wav`, volume: 0.72, maximumDistance: 1_250 },
+  alienDie: { url: `${SOUND_BASE_URL}alien_die.wav`, volume: 0.82, maximumDistance: 1_500 },
+  alienEncounter: { url: `${SOUND_BASE_URL}alien_encounter.wav`, volume: 0.68, maximumDistance: 1_800 },
+  meteorImpact: { url: `${SOUND_BASE_URL}commet.wav`, volume: 0.58, maximumDistance: 1_650 },
+  dinoAttack: { url: `${SOUND_BASE_URL}dino_attack.wav`, volume: 0.78, maximumDistance: 900 },
+  dinoDie: { url: `${SOUND_BASE_URL}dino_die.wav`, volume: 0.9, maximumDistance: 1_200 },
+  dinoWalk: { url: `${SOUND_BASE_URL}dino_walk.wav`, volume: 0.42, maximumDistance: 850 },
+  mammothAttack: { url: `${SOUND_BASE_URL}mammoth_attack.wav`, volume: 0.72, maximumDistance: 1_100 },
+  mammothDie: { url: `${SOUND_BASE_URL}mammoth_die.wav`, volume: 0.82, maximumDistance: 1_350 },
+  mammothRoar: { url: `${SOUND_BASE_URL}mammoth_roar.wav`, volume: 0.68, maximumDistance: 1_500 },
+  mammothWalk: { url: `${SOUND_BASE_URL}mammoth_walk.wav`, volume: 0.34, maximumDistance: 850 },
 };
 
 const MINIMUM_AUDIBLE_VOLUME = 0.008;
@@ -101,11 +103,11 @@ class GameAudio {
   private readonly loops = new Set<SpatialSoundLoop>();
   private readonly playingOneShots = new Set<HTMLAudioElement>();
   private readonly backgroundMusic = createLoopingAudio(
-    "/sounds/extinction_pending_bg.mp3",
+    `${SOUND_BASE_URL}extinction_pending_bg.mp3`,
     0.26,
   );
   private readonly volcanoAmbience = createLoopingAudio(
-    "/sounds/volcano_erupting.wav",
+    `${SOUND_BASE_URL}volcano_erupting.wav`,
     0.2,
   );
   private ambientRequested = false;

@@ -110,7 +110,10 @@ export class Alien {
     shadows: ShadowGenerator,
     ufo: TransformNode,
   ): Promise<Alien> {
-    const result = await ImportMeshAsync("/models/alien.glb", scene);
+    const result = await ImportMeshAsync(
+      `${import.meta.env.BASE_URL}models/alien.glb`,
+      scene,
+    );
 
     for (const mesh of result.meshes) {
       if (UNUSED_ASSET_MESHES.has(mesh.name)) {
