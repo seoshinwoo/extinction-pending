@@ -29,7 +29,9 @@ export class Game {
   private player?: Player;
   private mammothHerd?: MammothHerd;
   private meteorSystem?: MeteorSystem;
+  private camera?: ArcRotateCamera;
   private gameState: GameState = "playing";
+  private paused = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true);
@@ -58,6 +60,7 @@ export class Game {
 
   async start(): Promise<void> {
     const world = await createWorld(this.scene);
+    this.camera = world.camera;
     this.player = await Player.create(this.scene, world.terrain);
     this.updatePlayerStatus(this.player);
     this.configureTestMap(
@@ -80,12 +83,16 @@ export class Game {
       world.terrain,
     );
 
+    this.testMapSurface.disabled = false;
     this.testMapSurface.addEventListener("click", this.teleportFromTestMap);
     window.addEventListener("resize", this.resize);
     this.engine.resize();
     document.body.dataset.gameState = this.gameState;
 
     this.engine.runRenderLoop(() => {
+      if (this.paused) {
+        return;
+      }
       this.updateCompass(world.camera.alpha);
       const deltaSeconds = this.engine.getDeltaTime() / 1000;
       if (this.gameState === "playing") {
@@ -128,6 +135,30 @@ export class Game {
     });
   }
 
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) {
+      return;
+    }
+
+    this.paused = paused;
+    const playing = this.gameState === "playing";
+    this.input.setEnabled(!paused && playing);
+    this.testMapSurface.disabled = paused || !playing;
+    gameAudio.setPaused(paused);
+
+    if (paused) {
+      this.camera?.detachControl();
+    } else {
+      this.scene.resetLastAnimationTimeFrame();
+      this.engine.resize();
+      if (playing) {
+        this.camera?.attachControl(this.engine.getRenderingCanvas(), true);
+      }
+    }
+
+    document.body.dataset.gameState = paused ? "paused" : this.gameState;
+  }
+
   dispose(): void {
     this.testMapSurface.removeEventListener("click", this.teleportFromTestMap);
     window.removeEventListener("resize", this.resize);
@@ -136,7 +167,9 @@ export class Game {
   }
 
   private resize = (): void => {
-    this.engine.resize();
+    if (!this.paused) {
+      this.engine.resize();
+    }
   };
 
   private updateCompass(cameraAlpha: number): void {
@@ -198,7 +231,7 @@ export class Game {
   }
 
   private teleportFromTestMap = (event: MouseEvent): void => {
-    if (!this.player || this.gameState !== "playing") {
+    if (!this.player || this.paused || this.gameState !== "playing") {
       return;
     }
 

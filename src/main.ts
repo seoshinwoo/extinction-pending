@@ -17,15 +17,27 @@ const frontMenu = requireElement<HTMLElement>(".front-menu");
 const optionPanel = requireElement<HTMLElement>(".option-panel");
 const startButton = requireElement<HTMLButtonElement>("#game-start");
 const optionButton = requireElement<HTMLButtonElement>("#open-options");
-const backButton = requireElement<HTMLButtonElement>("#close-options");
+const homeButton = requireElement<HTMLButtonElement>("#close-options");
 const startStatus = requireElement<HTMLElement>("#start-status");
 const volumeInput = requireElement<HTMLInputElement>("#game-volume");
 const volumeValue = requireElement<HTMLOutputElement>("#volume-value");
 const fullscreenToggle = requireElement<HTMLButtonElement>("#game-fullscreen");
 const gameView = requireElement<HTMLElement>("#game-view");
 const canvas = requireElement<HTMLCanvasElement>("#game-canvas");
+const gameMenuLayer = requireElement<HTMLElement>("#game-menu-layer");
+const gameMenuButton = requireElement<HTMLButtonElement>("#game-menu");
+const pauseOverlay = requireElement<HTMLElement>("#pause-overlay");
+const pausePanel = requireElement<HTMLElement>("#pause-panel");
+const pauseHomeButton = requireElement<HTMLButtonElement>("#pause-home");
+const pauseOptionsButton = requireElement<HTMLButtonElement>("#pause-options");
+const pauseRestartButton = requireElement<HTMLButtonElement>("#pause-restart");
 const volumeKey = "extinction-pending.game-volume";
 const fullscreenKey = "extinction-pending.fullscreen";
+
+let game: Game | undefined;
+let loading = false;
+let pauseOpen = false;
+let pauseOptionsOpen = false;
 
 function readVolume(): number {
   try {
@@ -81,6 +93,76 @@ function showOptions(open: boolean): void {
   (open ? volumeInput : optionButton).focus();
 }
 
+function showPauseOptions(open: boolean): void {
+  pauseOptionsOpen = open;
+  pausePanel.hidden = open;
+  optionPanel.hidden = !open;
+  if (open) {
+    pauseOverlay.append(optionPanel);
+    optionPanel.dataset.context = "pause";
+    homeButton.setAttribute("aria-label", "Return to pause menu");
+    homeButton.title = "Back";
+    gameMenuLayer.setAttribute("aria-label", "Game options");
+    volumeInput.focus({ preventScroll: true });
+  } else {
+    frontScreen.append(optionPanel);
+    delete optionPanel.dataset.context;
+    homeButton.setAttribute("aria-label", "Return to main menu");
+    homeButton.title = "Home";
+    gameMenuLayer.setAttribute("aria-label", "Pause menu");
+    if (pauseOpen) {
+      pauseOptionsButton.focus({ preventScroll: true });
+    }
+  }
+}
+
+function updatePauseUI(open: boolean): void {
+  pauseOpen = open;
+  if (!open && pauseOptionsOpen) {
+    showPauseOptions(false);
+  }
+  pauseOverlay.hidden = !open;
+  canvas.inert = open;
+  gameMenuButton.setAttribute("aria-expanded", String(open));
+  gameMenuButton.setAttribute("aria-label", open ? "Resume game" : "Pause game");
+  gameMenuButton.title = open ? "Resume game" : "Pause game";
+  if (open) {
+    gameMenuLayer.setAttribute("role", "dialog");
+    gameMenuLayer.setAttribute("aria-modal", "true");
+    gameMenuLayer.setAttribute("aria-label", "Pause menu");
+  } else {
+    gameMenuLayer.removeAttribute("role");
+    gameMenuLayer.removeAttribute("aria-modal");
+    gameMenuLayer.removeAttribute("aria-label");
+  }
+}
+
+function setPauseMenu(open: boolean): void {
+  if (!game || loading || pauseOpen === open) {
+    return;
+  }
+
+  game.setPaused(open);
+  updatePauseUI(open);
+  (open ? gameMenuButton : canvas).focus({ preventScroll: true });
+}
+
+function endGame(): void {
+  updatePauseUI(false);
+  gameView.inert = true;
+  gameView.hidden = true;
+  game?.dispose();
+  game = undefined;
+  gameAudio.stopSession();
+  delete document.body.dataset.gameState;
+  frontScreen.hidden = false;
+  frontMenu.hidden = false;
+  optionPanel.hidden = true;
+  startStatus.textContent = "";
+  startButton.disabled = false;
+  optionButton.disabled = false;
+}
+
 volumeInput.valueAsNumber = readVolume();
 applyVolume();
 volumeInput.addEventListener("input", () => {
@@ -105,19 +187,81 @@ fullscreenToggle.addEventListener("click", () => {
 });
 
 optionButton.addEventListener("click", () => showOptions(true));
-backButton.addEventListener("click", () => showOptions(false));
-optionPanel.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    event.preventDefault();
+homeButton.addEventListener("click", () => {
+  if (pauseOptionsOpen) {
+    showPauseOptions(false);
+  } else {
     showOptions(false);
   }
 });
 
-startButton.addEventListener("click", async () => {
+gameMenuButton.addEventListener("click", () => setPauseMenu(!pauseOpen));
+gameMenuButton.addEventListener("keydown", (event) => {
+  if (event.code === "Space") {
+    // Let the focused menu button activate without also queuing a game attack.
+    event.stopPropagation();
+  }
+});
+pauseOptionsButton.addEventListener("click", () => showPauseOptions(true));
+pauseHomeButton.addEventListener("click", () => {
+  endGame();
+  startButton.focus({ preventScroll: true });
+});
+pauseRestartButton.addEventListener("click", () => {
+  endGame();
+  void startGame();
+});
+pauseOverlay.addEventListener("click", (event) => {
+  if (event.target !== pauseOverlay) {
+    return;
+  }
+  if (pauseOptionsOpen) {
+    showPauseOptions(false);
+  } else {
+    setPauseMenu(false);
+  }
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !event.repeat && !loading) {
+    if (game) {
+      event.preventDefault();
+      if (pauseOptionsOpen) {
+        showPauseOptions(false);
+      } else {
+        setPauseMenu(!pauseOpen);
+      }
+    } else if (!optionPanel.hidden) {
+      event.preventDefault();
+      showOptions(false);
+    }
+  }
+
+  // Keep keyboard navigation inside the pause dialog, including its resume button.
+  if (event.key === "Tab" && pauseOpen) {
+    const controls = pauseOptionsOpen
+      ? [gameMenuButton, homeButton, volumeInput, fullscreenToggle]
+      : [gameMenuButton, pauseHomeButton, pauseOptionsButton, pauseRestartButton];
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+async function startGame(): Promise<void> {
+  if (loading || game) {
+    return;
+  }
+  loading = true;
   startButton.disabled = true;
   optionButton.disabled = true;
   startStatus.textContent = "Loading game…";
-  let game: Game | undefined;
 
   try {
     gameAudio.startAmbient();
@@ -131,15 +275,15 @@ startButton.addEventListener("click", async () => {
     canvas.focus({ preventScroll: true });
   } catch (error) {
     console.error("Could not start the game.", error);
-    game?.dispose();
-    gameAudio.stopAmbient();
-    gameView.hidden = true;
+    endGame();
     startStatus.textContent = "Could not start the game. Try again.";
-    startButton.disabled = false;
-    optionButton.disabled = false;
     startButton.focus();
+  } finally {
+    loading = false;
   }
-});
+}
+
+startButton.addEventListener("click", () => void startGame());
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`).catch((error) => {

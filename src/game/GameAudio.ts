@@ -22,6 +22,11 @@ interface SoundDefinition {
   readonly maximumDistance: number;
 }
 
+interface PlayingOneShot {
+  readonly volume: number;
+  readonly release: () => void;
+}
+
 const SOUND_BASE_URL = `${import.meta.env.BASE_URL}sounds/`;
 
 const SOUNDS: Record<GameSound, SoundDefinition> = {
@@ -104,7 +109,7 @@ export class SpatialSoundLoop {
 class GameAudio {
   private readonly listenerPosition = { x: 0, z: 0 };
   private readonly loops = new Set<SpatialSoundLoop>();
-  private readonly playingOneShots = new Map<HTMLAudioElement, number>();
+  private readonly playingOneShots = new Map<HTMLAudioElement, PlayingOneShot>();
   private readonly meteorImpactVoices: HTMLAudioElement[] = [];
   private readonly backgroundMusic = createLoopingAudio(
     `${SOUND_BASE_URL}extinction_pending_bg.mp3`,
@@ -119,6 +124,7 @@ class GameAudio {
   private masterVolume = 1;
   private ambientRequested = false;
   private unlocked = false;
+  private paused = false;
 
   constructor() {
     const unlock = (): void => {
@@ -136,10 +142,43 @@ class GameAudio {
     this.playRequestedAudio();
   }
 
-  stopAmbient(): void {
+  stopSession(): void {
     this.ambientRequested = false;
     this.backgroundMusic.pause();
     this.volcanoAmbience.pause();
+    this.backgroundMusic.currentTime = 0;
+    this.volcanoAmbience.currentTime = 0;
+    for (const [element, voice] of this.playingOneShots) {
+      element.pause();
+      voice.release();
+    }
+    for (const loop of this.loops) {
+      loop.dispose();
+    }
+    this.paused = false;
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) {
+      return;
+    }
+
+    this.paused = paused;
+    if (paused) {
+      this.backgroundMusic.pause();
+      this.volcanoAmbience.pause();
+      for (const element of this.playingOneShots.keys()) {
+        element.pause();
+      }
+      for (const loop of this.loops) {
+        this.refreshLoop(loop);
+      }
+    } else {
+      this.playRequestedAudio();
+      for (const [element, voice] of this.playingOneShots) {
+        void element.play().catch(voice.release);
+      }
+    }
   }
 
   setMasterVolume(volume: number): void {
@@ -149,8 +188,8 @@ class GameAudio {
     this.backgroundMusic.muted = muted;
     this.volcanoAmbience.volume = VOLCANO_AMBIENCE_VOLUME * this.masterVolume;
     this.volcanoAmbience.muted = muted;
-    for (const [element, unscaledVolume] of this.playingOneShots) {
-      element.volume = unscaledVolume * this.masterVolume;
+    for (const [element, voice] of this.playingOneShots) {
+      element.volume = voice.volume * this.masterVolume;
       element.muted = muted;
     }
     for (const loop of this.loops) {
@@ -167,7 +206,7 @@ class GameAudio {
   }
 
   play(sound: GameSound, position?: PositionLike): void {
-    if (!this.unlocked || this.masterVolume === 0) {
+    if (this.paused || !this.unlocked || this.masterVolume === 0) {
       return;
     }
 
@@ -192,7 +231,6 @@ class GameAudio {
     element.preload = "auto";
     element.volume = volume * this.masterVolume;
     element.muted = false;
-    this.playingOneShots.set(element, volume);
     let released = false;
     const release = (): void => {
       // A media error can fire an event and reject play() for the same voice.
@@ -204,6 +242,7 @@ class GameAudio {
       element.removeEventListener("error", release);
       this.playingOneShots.delete(element);
     };
+    this.playingOneShots.set(element, { volume, release });
     element.addEventListener("ended", release, { once: true });
     element.addEventListener("error", release, { once: true });
     void element.play().catch(release);
@@ -243,7 +282,7 @@ class GameAudio {
   }
 
   refreshLoop(loop: SpatialSoundLoop): void {
-    if (!loop.isActive || !this.unlocked || this.masterVolume === 0) {
+    if (this.paused || !loop.isActive || !this.unlocked || this.masterVolume === 0) {
       loop.element.pause();
       return;
     }
@@ -268,7 +307,7 @@ class GameAudio {
   }
 
   private playRequestedAudio(): void {
-    if (!this.unlocked) {
+    if (this.paused || !this.unlocked) {
       return;
     }
     if (this.ambientRequested) {

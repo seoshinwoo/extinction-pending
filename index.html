@@ -24,7 +24,17 @@
         </div>
       </section>
       <section class="option-panel" aria-labelledby="option-title" hidden>
-        <h2 id="option-title">Option</h2>
+        <div class="option-panel__header">
+          <button class="home-button" id="close-options" type="button" aria-label="Return to main menu" title="Home">
+            <svg class="option-home-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6" />
+            </svg>
+            <svg class="option-back-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m14 5-7 7 7 7M7 12h13" />
+            </svg>
+          </button>
+          <h2 id="option-title">Option</h2>
+        </div>
         <div class="volume-setting">
           <label for="game-volume">Game Volume</label>
           <output id="volume-value" for="game-volume" aria-hidden="true">100%</output>
@@ -41,7 +51,6 @@
             aria-checked="false"
           >OFF</button>
         </div>
-        <button class="menu-button" id="close-options" type="button">Back</button>
       </section>
     </main>
     <div id="game-view" hidden inert>
@@ -103,6 +112,36 @@
           <span class="test-map__player" aria-hidden="true"></span>
         </button>
       </aside>
+      <div class="game-menu-layer" id="game-menu-layer">
+        <button class="game-menu-button icon-button" id="game-menu" type="button" aria-label="Pause game" aria-expanded="false" aria-controls="pause-overlay" title="Pause game">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <div class="pause-overlay" id="pause-overlay" hidden>
+          <section class="pause-panel" id="pause-panel" aria-labelledby="pause-title">
+            <h2 id="pause-title">Paused</h2>
+            <div class="pause-actions">
+              <button class="icon-button pause-action" id="pause-home" type="button" aria-label="Return to main menu" title="Home">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6" />
+                </svg>
+              </button>
+              <button class="icon-button pause-action" id="pause-options" type="button" aria-label="Open options" title="Option">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10 3h4l.6 2.5 2 .9 2.2-1.4 2.2 2.2-1.4 2.2.9 2 2.5.6v4l-2.5.6-.9 2 1.4 2.2-2.2 2.2-2.2-1.4-2 .9-.6 2.5h-4l-.6-2.5-2-.9-2.2 1.4-2.2-2.2 1.4-2.2-.9-2L1 16v-4l2.5-.6.9-2L3 7.2 5.2 5l2.2 1.4 2-.9L10 3Z" transform="translate(1 0) scale(.833)" />
+                  <circle cx="11" cy="11.67" r="3" />
+                </svg>
+              </button>
+              <button class="icon-button pause-action" id="pause-restart" type="button" aria-label="Restart game" title="Restart">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 10a8 8 0 1 1 1.6 7.7M4 4v6h6" />
+                </svg>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
