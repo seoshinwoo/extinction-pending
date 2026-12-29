@@ -29,7 +29,7 @@ interface Prop {
 
 const CELL = 360;
 const FAR = 4300;
-const TREE = new Set<Species>(["acacia", "gold", "pine", "cycad", "snag"]);
+const DISTANT_TREES = new Set<Species>(["acacia", "gold", "pine", "cycad"]);
 const LOW = new Set<Species>(["fern", "berry", "bush", "grass", "flowers", "gravel"]);
 
 // Reuse GPU buffers as the camera moves. Each model draws in a single call,
@@ -156,31 +156,22 @@ export class Scenery {
       if (kind !== "grass" && kind !== "gravel" && kind !== "ridge") {
         shadows?.addShadowCaster(mesh);
       }
-      if (TREE.has(kind) && kind !== "snag") {
+      if (DISTANT_TREES.has(kind)) {
         far.set(kind, new Batch(sceneryModel(scene, kind, true), material));
       }
     }
 
-    const previous = new Vector3(Infinity, 0, 0);
-    const previousTarget = previous.clone();
+    const previousTarget = new Vector3(Infinity, 0, 0);
     scene.onBeforeRenderObservable.add(() => {
       const camera = scene.activeCamera;
       if (!(camera instanceof ArcRotateCamera)) return;
-      const eye = camera.globalPosition;
       const target = camera.getTarget();
-      if (
-        Vector3.DistanceSquared(previous, eye) < 16 &&
-        Vector3.DistanceSquared(previousTarget, target) < 16
-      )
-        return;
-      previous.copyFrom(eye);
+      if (Vector3.DistanceSquared(previousTarget, target) < 16) return;
       previousTarget.copyFrom(target);
 
       const cx = Math.floor(target.x / CELL);
       const cz = Math.floor(target.z / CELL);
       const extent = Math.ceil(FAR / CELL);
-      const sight = eye.subtract(target);
-      const lengthSquared = sight.x ** 2 + sight.z ** 2;
       for (let i = cx - extent; i <= cx + extent; i++) {
         for (let j = cz - extent; j <= cz + extent; j++) {
           const key = cellKey(i, j);
@@ -203,17 +194,7 @@ export class Scenery {
                 near.get(p.kind)!.add(p, 1 - smoothstep(880, 1200, Math.sqrt(d2)));
               continue;
             }
-            // Cut away only trees between the orbiting camera and the player.
-            if (TREE.has(p.kind) && lengthSquared > 0 && d2 < lengthSquared + 2000) {
-              const t = (dx * sight.x + dz * sight.z) / lengthSquared;
-              if (
-                t > 0 &&
-                t < 1 &&
-                target.y + t * sight.y < p.y + 74 * p.height &&
-                (dx - t * sight.x) ** 2 + (dz - t * sight.z) ** 2 < (26 * p.width) ** 2
-              )
-                continue;
-            }
+            // Keep nearby props in the scene even when they occlude the player.
             const batch = d2 > 1300 ** 2 ? far.get(p.kind) : undefined;
             (batch ?? near.get(p.kind)!).add(p, 1);
           }
