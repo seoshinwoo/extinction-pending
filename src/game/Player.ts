@@ -246,8 +246,7 @@ export class Player {
   }
 
   update(
-    forwardAxis: number,
-    turnAxis: number,
+    movementDirection: Vector3,
     sprintRequested: boolean,
     attackRequested: boolean,
     deltaSeconds: number,
@@ -258,8 +257,8 @@ export class Player {
       this.startAttack();
     }
 
-    const movementLocked = this.attacking;
-    const isMoving = forwardAxis !== 0 && !movementLocked;
+    const hasMovementInput = movementDirection.lengthSquared() > 0;
+    const isMoving = hasMovementInput && !this.attacking;
     if (!sprintRequested) {
       this.sprintLockedUntilRelease = false;
     }
@@ -285,30 +284,37 @@ export class Player {
       );
     }
 
-    this.mesh.rotation.y +=
-      turnAxis * Player.rotationSpeed * deltaSeconds;
+    if (hasMovementInput) {
+      const targetHeading = Math.atan2(
+        movementDirection.x,
+        movementDirection.z,
+      );
+      const difference = targetHeading - this.mesh.rotation.y;
+      const shortestTurn = Math.atan2(
+        Math.sin(difference),
+        Math.cos(difference),
+      );
+      const maximumTurn = Player.rotationSpeed * deltaSeconds;
+      this.mesh.rotation.y += Math.max(
+        -maximumTurn,
+        Math.min(maximumTurn, shortestTurn),
+      );
+    }
 
     if (isMoving) {
-      const rotation = this.mesh.rotation.y;
-      const forwardDirection = new Vector3(
-        Math.sin(rotation),
-        0,
-        Math.cos(rotation),
-      );
       const movementDistance =
-        forwardAxis *
         Player.moveSpeed *
         (isSprinting ? Player.sprintSpeedMultiplier : 1) *
         deltaSeconds;
       const steps = Math.max(
         1,
-        Math.ceil(Math.abs(movementDistance) / Player.movementStep),
+        Math.ceil(movementDistance / Player.movementStep),
       );
       const stepDistance = movementDistance / steps;
 
       for (let step = 0; step < steps; step += 1) {
         this.mesh.position.addInPlace(
-          forwardDirection.scale(stepDistance),
+          movementDirection.scale(stepDistance),
         );
         this.terrain.constrainPosition(this.mesh.position);
         this.mesh.position.y = this.terrain.getHeightAt(

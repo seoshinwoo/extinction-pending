@@ -104,8 +104,7 @@ export class Game {
           this.meteorSystem?.update(deltaSeconds, this.player.mesh.position);
         }
         const playerAttack = this.player?.update(
-          this.input.getForwardAxis(),
-          this.input.getTurnAxis(),
+          this.input.getMovementDirection(world.camera.alpha),
           this.input.isSprinting(),
           this.input.consumeAttackPressed(),
           deltaSeconds,

@@ -1,3 +1,5 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+
 export class Input {
   private readonly pressedKeys = new Set<string>();
   private attackQueued = false;
@@ -15,24 +17,25 @@ export class Input {
     window.removeEventListener("blur", this.handleWindowBlur);
   }
 
-  getForwardAxis(): number {
+  getMovementDirection(cameraAlpha: number): Vector3 {
     if (!this.enabled) {
-      return 0;
+      return Vector3.Zero();
     }
-    return (
+    const forwardAxis =
       (this.pressedKeys.has("KeyW") ? 1 : 0) -
-      (this.pressedKeys.has("KeyS") ? 1 : 0)
-    );
-  }
-
-  getTurnAxis(): number {
-    if (!this.enabled) {
-      return 0;
-    }
-    return (
+      (this.pressedKeys.has("KeyS") ? 1 : 0);
+    const rightAxis =
       (this.pressedKeys.has("KeyD") ? 1 : 0) -
-      (this.pressedKeys.has("KeyA") ? 1 : 0)
-    );
+      (this.pressedKeys.has("KeyA") ? 1 : 0);
+
+    // ArcRotateCamera.alpha describes the horizontal offset from its target.
+    const cos = Math.cos(cameraAlpha);
+    const sin = Math.sin(cameraAlpha);
+    return new Vector3(
+      -cos * forwardAxis - sin * rightAxis,
+      0,
+      -sin * forwardAxis + cos * rightAxis,
+    ).normalize();
   }
 
   isSprinting(): boolean {
