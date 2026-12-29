@@ -1,11 +1,34 @@
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --screen-top: var(--safe-top);
+  --screen-right: var(--safe-right);
+  --screen-bottom: var(--safe-bottom);
+  --screen-left: var(--safe-left);
+}
+
+:root[data-fullscreen="true"] {
+  --screen-top: 0px;
+  --screen-right: 0px;
+  --screen-bottom: 0px;
+  --screen-left: 0px;
+}
+
 html,
 body,
-#game-view,
 #game-canvas {
   width: 100%;
   height: 100%;
   margin: 0;
   overflow: hidden;
+}
+
+.front-screen,
+#game-view {
+  position: fixed;
+  inset: var(--screen-top) var(--screen-right) var(--screen-bottom) var(--screen-left);
 }
 
 body {
@@ -18,8 +41,12 @@ body {
 }
 
 .front-screen {
-  position: fixed;
-  inset: 0;
+  --menu-safe-top: calc(var(--safe-top) - var(--screen-top));
+  --menu-safe-right: calc(var(--safe-right) - var(--screen-right));
+  --menu-safe-bottom: calc(var(--safe-bottom) - var(--screen-bottom));
+  --menu-safe-left: calc(var(--safe-left) - var(--screen-left));
+  box-sizing: border-box;
+  padding: var(--menu-safe-top) var(--menu-safe-right) var(--menu-safe-bottom) var(--menu-safe-left);
   z-index: 3;
   display: grid;
   place-items: center;
@@ -39,7 +66,7 @@ body {
 
 .front-menu {
   position: absolute;
-  inset: 0;
+  inset: var(--menu-safe-top) var(--menu-safe-right) var(--menu-safe-bottom) var(--menu-safe-left);
   display: grid;
   place-items: center;
 }
@@ -102,6 +129,7 @@ body {
 }
 
 .menu-button:focus-visible,
+.fullscreen-toggle:focus-visible,
 .volume-setting input:focus-visible {
   outline: 2px solid #ffd3a0;
   outline-offset: 4px;
@@ -170,6 +198,32 @@ body {
   cursor: pointer;
 }
 
+.fullscreen-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-weight: 650;
+}
+
+.fullscreen-toggle {
+  min-width: 72px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid #a89882;
+  border-radius: 3px;
+  background: #152128;
+  color: #fff3df;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fullscreen-toggle[aria-checked="true"] {
+  border-color: #ffd3a0;
+  background: #ffaf61;
+  color: #29180f;
+}
+
 @media (orientation: portrait) {
   .front-screen {
     background-image:
@@ -180,8 +234,8 @@ body {
 
 .coordinate-compass {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  top: calc(20px + var(--safe-top));
+  right: calc(20px + var(--safe-right));
   z-index: 1;
   width: 116px;
   height: 116px;
@@ -312,8 +366,8 @@ body {
 
 .test-map {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: calc(20px + var(--safe-right));
+  bottom: calc(20px + var(--safe-bottom));
   z-index: 2;
   width: 220px;
   color: rgb(242 235 217 / 92%);

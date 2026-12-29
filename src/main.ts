@@ -21,9 +21,11 @@ const backButton = requireElement<HTMLButtonElement>("#close-options");
 const startStatus = requireElement<HTMLElement>("#start-status");
 const volumeInput = requireElement<HTMLInputElement>("#game-volume");
 const volumeValue = requireElement<HTMLOutputElement>("#volume-value");
+const fullscreenToggle = requireElement<HTMLButtonElement>("#game-fullscreen");
 const gameView = requireElement<HTMLElement>("#game-view");
 const canvas = requireElement<HTMLCanvasElement>("#game-canvas");
 const volumeKey = "extinction-pending.game-volume";
+const fullscreenKey = "extinction-pending.fullscreen";
 
 function readVolume(): number {
   try {
@@ -42,6 +44,37 @@ function applyVolume(): void {
   gameAudio.setMasterVolume(percent / 100);
 }
 
+function readFullscreen(): boolean {
+  try {
+    return localStorage.getItem(fullscreenKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+let fullscreen = readFullscreen();
+
+function applyFullscreenPreference(): void {
+  document.documentElement.dataset.fullscreen = String(fullscreen);
+  fullscreenToggle.setAttribute("aria-checked", String(fullscreen));
+  fullscreenToggle.textContent = fullscreen ? "ON" : "OFF";
+}
+
+async function applyNativeFullscreen(): Promise<void> {
+  const root = document.documentElement;
+  try {
+    if (fullscreen && document.fullscreenEnabled && !document.fullscreenElement) {
+      await root.requestFullscreen({ navigationUI: "hide" });
+    }
+
+    if (!fullscreen && document.fullscreenElement === root) {
+      await document.exitFullscreen();
+    }
+  } catch (error) {
+    console.warn("Could not change native fullscreen mode.", error);
+  }
+}
+
 function showOptions(open: boolean): void {
   frontMenu.hidden = open;
   optionPanel.hidden = !open;
@@ -56,6 +89,18 @@ volumeInput.addEventListener("input", () => {
     localStorage.setItem(volumeKey, volumeInput.value);
   } catch {
     // The current session still uses the selected volume if storage is unavailable.
+  }
+});
+
+applyFullscreenPreference();
+fullscreenToggle.addEventListener("click", () => {
+  fullscreen = !fullscreen;
+  applyFullscreenPreference();
+  void applyNativeFullscreen();
+  try {
+    localStorage.setItem(fullscreenKey, String(fullscreen));
+  } catch {
+    // The current session still uses the selected screen mode.
   }
 });
 
@@ -76,6 +121,7 @@ startButton.addEventListener("click", async () => {
 
   try {
     gameAudio.startAmbient();
+    void applyNativeFullscreen();
     const { Game } = await import("./game/Game");
     gameView.hidden = false;
     game = new Game(canvas);
@@ -94,3 +140,9 @@ startButton.addEventListener("click", async () => {
     startButton.focus();
   }
 });
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`).catch((error) => {
+    console.warn("Could not register the web app service worker.", error);
+  });
+}
