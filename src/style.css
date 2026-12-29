@@ -594,4 +594,17 @@ body {
   border: calc(2 * var(--hud-unit)) solid white;
   background: #76e65c;
   box-shadow: 0 0 calc(7 * var(--hud-unit)) rgb(118 230 92 / 85%);
+  transform: translate(-50%, -50%) rotate(var(--player-heading, 0rad));
+}
+
+.test-map__player::before {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: max(8px, calc(12 * var(--hud-unit)));
+  height: max(7px, calc(10 * var(--hud-unit)));
+  background: white;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform: translate(-50%, 1px);
+  content: "";
 }

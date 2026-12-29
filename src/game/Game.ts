@@ -69,6 +69,7 @@ export class Game {
       world.terrain.playableBounds,
       world.volcano.footprintRadius,
     );
+    this.updateTestMapPlayer(this.player);
     world.camera.setTarget(this.player.cameraTarget, false, false, true);
     this.player.mesh
       .getChildMeshes()
@@ -120,7 +121,7 @@ export class Game {
         }
         if (this.player) {
           this.updatePlayerCoordinates(this.player.mesh.position);
-          this.updateTestMapPlayer(this.player.mesh.position);
+          this.updateTestMapPlayer(this.player);
           this.updatePlayerStatus(this.player);
           this.player.setHazardContacts(
             world.volcano.getHazardContacts(
@@ -214,12 +215,15 @@ export class Game {
     this.testMapVolcano.style.height = `${(diameter / (bounds.maxZ - bounds.minZ)) * 100}%`;
   }
 
-  private updateTestMapPlayer(position: Readonly<Vector3>): void {
+  private updateTestMapPlayer(player: Player): void {
+    const { position, rotation } = player.mesh;
     this.setTestMapMarkerPosition(
       this.testMapPlayer,
       position.x,
       position.z,
     );
+    // Positive world Z points up on the map, and positive yaw turns clockwise.
+    this.testMapPlayer.style.setProperty("--player-heading", `${rotation.y}rad`);
   }
 
   private setTestMapMarkerPosition(
@@ -254,7 +258,7 @@ export class Game {
     const z = maxZ - verticalRatio * (maxZ - minZ);
     this.player.teleportTo(x, z);
     this.updatePlayerCoordinates(this.player.mesh.position);
-    this.updateTestMapPlayer(this.player.mesh.position);
+    this.updateTestMapPlayer(this.player);
   };
 
   private completeGame(camera: ArcRotateCamera): void {
