@@ -53,7 +53,7 @@ export class Player {
   private static readonly attackDamage = 1;
   private static readonly attackDurationSeconds = 1.17;
   private static readonly attackHitTimeSeconds = 0.55;
-  private static readonly attackRange = 21;
+  private static readonly attackRange = 25;
   private static readonly attackHalfAngleCosine = Math.cos(Math.PI / 3);
 
   readonly mesh: TransformNode;
