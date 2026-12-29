@@ -1,7 +1,12 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
+const gameKeys = new Set([
+  "KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight", "Space",
+]);
+
 export class Input {
   private readonly listeners = new AbortController();
+  private readonly controls = document.querySelector<HTMLElement>(".touch-controls")!;
   private readonly joystick = document.querySelector<HTMLElement>(".joystick")!;
   private readonly thumb = document.querySelector<HTMLElement>(".joystick__thumb")!;
   private readonly sprint = document.querySelector<HTMLElement>(".touch-actions .sprint")!;
@@ -13,14 +18,28 @@ export class Input {
   private attackQueued = false;
   private enabled = true;
 
-  constructor() {
+  constructor(canvas: HTMLCanvasElement) {
     const options = { signal: this.listeners.signal };
     window.addEventListener("keydown", this.handleKeyDown, options);
     window.addEventListener("keyup", this.handleKeyUp, options);
     window.addEventListener("blur", this.clear, options);
     document.addEventListener("visibilitychange", this.clear, options);
+    canvas.closest<HTMLElement>("#game-view")!.addEventListener("pointerdown", (event) => {
+      if (this.enabled && event.pointerType === "touch") {
+        this.controls.dataset.inputMode = "touch";
+      }
+    }, { ...options, capture: true });
+    canvas.addEventListener("pointerdown", (event) => {
+      if (this.enabled && event.pointerType === "mouse") {
+        this.hideTouchControls();
+      }
+    }, options);
+    canvas.addEventListener("wheel", () => {
+      if (this.enabled) this.hideTouchControls();
+    }, { ...options, passive: true });
     for (const control of [this.joystick, this.sprint, this.attack]) {
       control.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "touch") return;
         event.preventDefault();
         if (!this.enabled || this.pointers.has(control)) return;
         control.setPointerCapture(event.pointerId);
@@ -44,6 +63,7 @@ export class Input {
   dispose(): void {
     this.listeners.abort();
     this.clear();
+    delete this.controls.dataset.inputMode;
   }
 
   private moveStick = (event: PointerEvent): void => {
@@ -61,7 +81,9 @@ export class Input {
   };
 
   private releaseControl(control: HTMLElement): void {
+    const pointerId = this.pointers.get(control)!;
     this.pointers.delete(control);
+    if (control.hasPointerCapture(pointerId)) control.releasePointerCapture(pointerId);
     control.classList.remove("pressed");
     if (control === this.joystick) {
       this.thumb.style.transform = "";
@@ -121,9 +143,10 @@ export class Input {
   }
 
   private handleKeyDown = (event: KeyboardEvent): void => {
-    if (!this.enabled) {
+    if (!this.enabled || !gameKeys.has(event.code)) {
       return;
     }
+    if (!event.repeat) this.hideTouchControls();
     if (event.code === "Space") {
       event.preventDefault();
       if (!event.repeat) {
@@ -142,4 +165,9 @@ export class Input {
     this.pressedKeys.clear();
     this.attackQueued = false;
   };
+
+  private hideTouchControls(): void {
+    for (const control of this.pointers.keys()) this.releaseControl(control);
+    this.controls.dataset.inputMode = "desktop";
+  }
 }

@@ -35,7 +35,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true);
     this.scene = new Scene(this.engine);
-    this.input = new Input();
+    this.input = new Input(canvas);
     this.staminaMeter = document.querySelector(
       ".player-status__meter--stamina",
     )!;

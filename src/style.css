@@ -348,9 +348,13 @@ body {
 }
 
 @media (any-pointer: coarse) {
-  body[data-game-state="playing"] .touch-controls {
+  body[data-game-state="playing"] .touch-controls:not([data-input-mode="desktop"]) {
     display: block;
   }
+}
+
+body[data-game-state="playing"] .touch-controls[data-input-mode="touch"] {
+  display: block;
 }
 
 .joystick,
