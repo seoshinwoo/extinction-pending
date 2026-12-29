@@ -1,6 +1,5 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { Input } from "./Input";
 import { gameAudio } from "./GameAudio";
@@ -18,8 +17,6 @@ export class Game {
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly input: Input;
-  private readonly compassRose: HTMLElement;
-  private readonly playerCoordinates: HTMLOutputElement;
   private readonly staminaMeter: HTMLElement;
   private readonly staminaFill: HTMLElement;
   private readonly healthMeter: HTMLElement;
@@ -39,10 +36,6 @@ export class Game {
     this.engine = new Engine(canvas, true);
     this.scene = new Scene(this.engine);
     this.input = new Input();
-    this.compassRose = document.querySelector(".coordinate-compass__rose")!;
-    this.playerCoordinates = document.querySelector(
-      ".coordinate-compass__coordinates",
-    )!;
     this.staminaMeter = document.querySelector(
       ".player-status__meter--stamina",
     )!;
@@ -96,7 +89,6 @@ export class Game {
       if (this.paused) {
         return;
       }
-      this.updateCompass(world.camera.alpha);
       const deltaSeconds = this.engine.getDeltaTime() / 1000;
       if (this.gameState === "playing") {
         if (this.player) {
@@ -119,7 +111,6 @@ export class Game {
           world.alien.receiveAttack(playerAttack);
         }
         if (this.player) {
-          this.updatePlayerCoordinates(this.player.mesh.position);
           this.updateTestMapPlayer(this.player);
           this.updatePlayerStatus(this.player);
           this.player.setHazardContacts(
@@ -173,15 +164,6 @@ export class Game {
       this.engine.resize();
     }
   };
-
-  private updateCompass(cameraAlpha: number): void {
-    const rotation = cameraAlpha + Math.PI / 2;
-    this.compassRose.style.transform = `rotate(${rotation}rad)`;
-  }
-
-  private updatePlayerCoordinates(position: Readonly<Vector3>): void {
-    this.playerCoordinates.value = `X ${Math.round(position.x)}\nZ ${Math.round(position.z)}`;
-  }
 
   private updatePlayerStatus(player: Player): void {
     const staminaRatio = player.stamina / player.maxStamina;
@@ -256,7 +238,6 @@ export class Game {
     const x = minX + horizontalRatio * (maxX - minX);
     const z = maxZ - verticalRatio * (maxZ - minZ);
     this.player.teleportTo(x, z);
-    this.updatePlayerCoordinates(this.player.mesh.position);
     this.updateTestMapPlayer(this.player);
   };
 
