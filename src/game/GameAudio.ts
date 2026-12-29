@@ -39,6 +39,7 @@ const SOUNDS: Record<GameSound, SoundDefinition> = {
 };
 
 const MINIMUM_AUDIBLE_VOLUME = 0.008;
+const MAX_METEOR_IMPACT_VOICES = 3;
 
 export class SpatialSoundLoop {
   readonly element: HTMLAudioElement;
@@ -102,6 +103,7 @@ class GameAudio {
   private readonly listenerPosition = { x: 0, z: 0 };
   private readonly loops = new Set<SpatialSoundLoop>();
   private readonly playingOneShots = new Set<HTMLAudioElement>();
+  private readonly meteorImpactVoices: HTMLAudioElement[] = [];
   private readonly backgroundMusic = createLoopingAudio(
     `${SOUND_BASE_URL}extinction_pending_bg.mp3`,
     0.26,
@@ -152,16 +154,50 @@ class GameAudio {
       return;
     }
 
-    const element = new Audio(definition.url);
+    const element = sound === "meteorImpact"
+      ? this.getMeteorImpactVoice()
+      : new Audio(definition.url);
+    if (!element) {
+      return;
+    }
     element.preload = "auto";
     element.volume = volume;
     this.playingOneShots.add(element);
+    let released = false;
     const release = (): void => {
+      // A media error can fire an event and reject play() for the same voice.
+      if (released) {
+        return;
+      }
+      released = true;
+      element.removeEventListener("ended", release);
+      element.removeEventListener("error", release);
       this.playingOneShots.delete(element);
     };
     element.addEventListener("ended", release, { once: true });
     element.addEventListener("error", release, { once: true });
     void element.play().catch(release);
+  }
+
+  private getMeteorImpactVoice(): HTMLAudioElement | undefined {
+    const idleVoice = this.meteorImpactVoices.find(
+      (voice) => !this.playingOneShots.has(voice),
+    );
+    if (idleVoice) {
+      if (idleVoice.error) {
+        idleVoice.load();
+      }
+      idleVoice.currentTime = 0;
+      return idleVoice;
+    }
+
+    if (this.meteorImpactVoices.length >= MAX_METEOR_IMPACT_VOICES) {
+      return undefined;
+    }
+
+    const voice = new Audio(SOUNDS.meteorImpact.url);
+    this.meteorImpactVoices.push(voice);
+    return voice;
   }
 
   createSpatialLoop(sound: GameSound): SpatialSoundLoop {
