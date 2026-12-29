@@ -40,6 +40,8 @@ const SOUNDS: Record<GameSound, SoundDefinition> = {
 
 const MINIMUM_AUDIBLE_VOLUME = 0.008;
 const MAX_METEOR_IMPACT_VOICES = 3;
+const BACKGROUND_MUSIC_VOLUME = 0.26;
+const VOLCANO_AMBIENCE_VOLUME = 0.2;
 
 export class SpatialSoundLoop {
   readonly element: HTMLAudioElement;
@@ -102,16 +104,19 @@ export class SpatialSoundLoop {
 class GameAudio {
   private readonly listenerPosition = { x: 0, z: 0 };
   private readonly loops = new Set<SpatialSoundLoop>();
-  private readonly playingOneShots = new Set<HTMLAudioElement>();
+  private readonly playingOneShots = new Map<HTMLAudioElement, number>();
   private readonly meteorImpactVoices: HTMLAudioElement[] = [];
   private readonly backgroundMusic = createLoopingAudio(
     `${SOUND_BASE_URL}extinction_pending_bg.mp3`,
-    0.26,
+    BACKGROUND_MUSIC_VOLUME,
+    "none",
   );
   private readonly volcanoAmbience = createLoopingAudio(
     `${SOUND_BASE_URL}volcano_erupting.wav`,
-    0.2,
+    VOLCANO_AMBIENCE_VOLUME,
+    "none",
   );
+  private masterVolume = 1;
   private ambientRequested = false;
   private unlocked = false;
 
@@ -125,8 +130,32 @@ class GameAudio {
   }
 
   startAmbient(): void {
+    // Called directly by the Game Start button, including keyboard activation.
+    this.unlocked = true;
     this.ambientRequested = true;
     this.playRequestedAudio();
+  }
+
+  stopAmbient(): void {
+    this.ambientRequested = false;
+    this.backgroundMusic.pause();
+    this.volcanoAmbience.pause();
+  }
+
+  setMasterVolume(volume: number): void {
+    this.masterVolume = Math.min(1, Math.max(0, volume));
+    const muted = this.masterVolume === 0;
+    this.backgroundMusic.volume = BACKGROUND_MUSIC_VOLUME * this.masterVolume;
+    this.backgroundMusic.muted = muted;
+    this.volcanoAmbience.volume = VOLCANO_AMBIENCE_VOLUME * this.masterVolume;
+    this.volcanoAmbience.muted = muted;
+    for (const [element, unscaledVolume] of this.playingOneShots) {
+      element.volume = unscaledVolume * this.masterVolume;
+      element.muted = muted;
+    }
+    for (const loop of this.loops) {
+      this.refreshLoop(loop);
+    }
   }
 
   updateListener(position: PositionLike): void {
@@ -138,7 +167,7 @@ class GameAudio {
   }
 
   play(sound: GameSound, position?: PositionLike): void {
-    if (!this.unlocked) {
+    if (!this.unlocked || this.masterVolume === 0) {
       return;
     }
 
@@ -161,8 +190,9 @@ class GameAudio {
       return;
     }
     element.preload = "auto";
-    element.volume = volume;
-    this.playingOneShots.add(element);
+    element.volume = volume * this.masterVolume;
+    element.muted = false;
+    this.playingOneShots.set(element, volume);
     let released = false;
     const release = (): void => {
       // A media error can fire an event and reject play() for the same voice.
@@ -213,7 +243,7 @@ class GameAudio {
   }
 
   refreshLoop(loop: SpatialSoundLoop): void {
-    if (!loop.isActive || !this.unlocked) {
+    if (!loop.isActive || !this.unlocked || this.masterVolume === 0) {
       loop.element.pause();
       return;
     }
@@ -223,7 +253,7 @@ class GameAudio {
       loop.baseVolume,
       loop.maximumDistance,
     );
-    loop.element.volume = volume;
+    loop.element.volume = volume * this.masterVolume;
     if (volume < MINIMUM_AUDIBLE_VOLUME) {
       loop.element.pause();
       return;
@@ -264,10 +294,14 @@ class GameAudio {
   }
 }
 
-function createLoopingAudio(url: string, volume: number): HTMLAudioElement {
+function createLoopingAudio(
+  url: string,
+  volume: number,
+  preload: "auto" | "none" = "auto",
+): HTMLAudioElement {
   const element = new Audio(url);
   element.loop = true;
-  element.preload = "auto";
+  element.preload = preload;
   element.volume = volume;
   return element;
 }

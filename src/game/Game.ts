@@ -54,14 +54,9 @@ export class Game {
     this.testMapSurface = document.querySelector(".test-map__surface")!;
     this.testMapPlayer = document.querySelector(".test-map__player")!;
     this.testMapVolcano = document.querySelector(".test-map__volcano")!;
-    this.testMapSurface.addEventListener("click", (event) => {
-      this.teleportFromTestMap(event);
-    });
-    document.body.dataset.gameState = this.gameState;
   }
 
   async start(): Promise<void> {
-    gameAudio.startAmbient();
     const world = await createWorld(this.scene);
     this.player = await Player.create(this.scene, world.terrain);
     this.updatePlayerStatus(this.player);
@@ -84,6 +79,11 @@ export class Game {
       world.shadows,
       world.terrain,
     );
+
+    this.testMapSurface.addEventListener("click", this.teleportFromTestMap);
+    window.addEventListener("resize", this.resize);
+    this.engine.resize();
+    document.body.dataset.gameState = this.gameState;
 
     this.engine.runRenderLoop(() => {
       this.updateCompass(world.camera.alpha);
@@ -126,11 +126,18 @@ export class Game {
       world.ufo.update(deltaSeconds);
       this.scene.render();
     });
-
-    window.addEventListener("resize", () => {
-      this.engine.resize();
-    });
   }
+
+  dispose(): void {
+    this.testMapSurface.removeEventListener("click", this.teleportFromTestMap);
+    window.removeEventListener("resize", this.resize);
+    this.input.dispose();
+    this.engine.dispose();
+  }
+
+  private resize = (): void => {
+    this.engine.resize();
+  };
 
   private updateCompass(cameraAlpha: number): void {
     const rotation = cameraAlpha + Math.PI / 2;
@@ -190,7 +197,7 @@ export class Game {
     marker.style.top = `${((this.testMapHalfExtent - z) / (this.testMapHalfExtent * 2)) * 100}%`;
   }
 
-  private teleportFromTestMap(event: MouseEvent): void {
+  private teleportFromTestMap = (event: MouseEvent): void => {
     if (!this.player || this.gameState !== "playing") {
       return;
     }
@@ -209,7 +216,7 @@ export class Game {
     this.player.teleportTo(x, z);
     this.updatePlayerCoordinates(this.player.mesh.position);
     this.updateTestMapPlayer(this.player.mesh.position);
-  }
+  };
 
   private completeGame(camera: ArcRotateCamera): void {
     if (this.gameState === "completed") {

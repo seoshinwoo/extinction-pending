@@ -9,6 +9,12 @@ export class Input {
     window.addEventListener("blur", this.handleWindowBlur);
   }
 
+  dispose(): void {
+    window.removeEventListener("keydown", this.handleKeyDown);
+    window.removeEventListener("keyup", this.handleKeyUp);
+    window.removeEventListener("blur", this.handleWindowBlur);
+  }
+
   getForwardAxis(): number {
     if (!this.enabled) {
       return 0;
