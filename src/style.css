@@ -222,9 +222,9 @@ body {
 }
 
 .game-menu-button {
-  position: fixed;
-  top: calc(12px + var(--safe-top));
-  left: calc(12px + var(--safe-left));
+  position: absolute;
+  top: 12px;
+  left: 12px;
   width: 44px;
   z-index: 1;
   border-color: rgb(228 217 190 / 58%);
