@@ -238,6 +238,7 @@ export class Player {
       this.mesh.position.z,
     );
     this.collisionRig.resolveRoot(this.mesh, this.terrain);
+    this.terrain.constrainPosition(this.mesh.position);
     this.mesh.position.y = this.terrain.getHeightAt(
       this.mesh.position.x,
       this.mesh.position.z,

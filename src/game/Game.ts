@@ -4,6 +4,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { Input } from "./Input";
 import { gameAudio } from "./GameAudio";
+import { PLAYABLE_BOUNDS } from "./MapLayout";
+import type { MapBounds } from "./MapLayout";
 import { MammothHerd } from "./MammothHerd";
 import { MeteorSystem } from "./MeteorSystem";
 import { Player } from "./Player";
@@ -25,7 +27,7 @@ export class Game {
   private readonly testMapSurface: HTMLButtonElement;
   private readonly testMapPlayer: HTMLElement;
   private readonly testMapVolcano: HTMLElement;
-  private testMapHalfExtent = 1;
+  private testMapBounds = PLAYABLE_BOUNDS;
   private player?: Player;
   private mammothHerd?: MammothHerd;
   private meteorSystem?: MeteorSystem;
@@ -64,7 +66,7 @@ export class Game {
     this.player = await Player.create(this.scene, world.terrain);
     this.updatePlayerStatus(this.player);
     this.configureTestMap(
-      world.terrain.playableHalfExtent,
+      world.terrain.playableBounds,
       world.volcano.footprintRadius,
     );
     world.camera.setTarget(this.player.cameraTarget, false, false, true);
@@ -198,19 +200,18 @@ export class Game {
   }
 
   private configureTestMap(
-    halfExtent: number,
+    bounds: MapBounds,
     volcanoFootprintRadius: number,
   ): void {
-    this.testMapHalfExtent = halfExtent;
+    this.testMapBounds = bounds;
     this.setTestMapMarkerPosition(
       this.testMapVolcano,
       VOLCANO_POSITION.x,
       VOLCANO_POSITION.z,
     );
-    const volcanoDiameterPercent =
-      (volcanoFootprintRadius / halfExtent) * 100;
-    this.testMapVolcano.style.width = `${volcanoDiameterPercent}%`;
-    this.testMapVolcano.style.height = `${volcanoDiameterPercent}%`;
+    const diameter = volcanoFootprintRadius * 2;
+    this.testMapVolcano.style.width = `${(diameter / (bounds.maxX - bounds.minX)) * 100}%`;
+    this.testMapVolcano.style.height = `${(diameter / (bounds.maxZ - bounds.minZ)) * 100}%`;
   }
 
   private updateTestMapPlayer(position: Readonly<Vector3>): void {
@@ -226,8 +227,9 @@ export class Game {
     x: number,
     z: number,
   ): void {
-    marker.style.left = `${((x + this.testMapHalfExtent) / (this.testMapHalfExtent * 2)) * 100}%`;
-    marker.style.top = `${((this.testMapHalfExtent - z) / (this.testMapHalfExtent * 2)) * 100}%`;
+    const { minX, maxX, minZ, maxZ } = this.testMapBounds;
+    marker.style.left = `${((x - minX) / (maxX - minX)) * 100}%`;
+    marker.style.top = `${((maxZ - z) / (maxZ - minZ)) * 100}%`;
   }
 
   private teleportFromTestMap = (event: MouseEvent): void => {
@@ -235,17 +237,21 @@ export class Game {
       return;
     }
 
-    const bounds = this.testMapSurface.getBoundingClientRect();
+    const surface = this.testMapSurface;
+    const bounds = surface.getBoundingClientRect();
+    const localX = event.clientX - bounds.left - surface.clientLeft;
+    const localY = event.clientY - bounds.top - surface.clientTop;
     const horizontalRatio = Math.max(
       0,
-      Math.min(1, (event.clientX - bounds.left) / bounds.width),
+      Math.min(1, localX / surface.clientWidth),
     );
     const verticalRatio = Math.max(
       0,
-      Math.min(1, (event.clientY - bounds.top) / bounds.height),
+      Math.min(1, localY / surface.clientHeight),
     );
-    const x = (horizontalRatio * 2 - 1) * this.testMapHalfExtent;
-    const z = (1 - verticalRatio * 2) * this.testMapHalfExtent;
+    const { minX, maxX, minZ, maxZ } = this.testMapBounds;
+    const x = minX + horizontalRatio * (maxX - minX);
+    const z = maxZ - verticalRatio * (maxZ - minZ);
     this.player.teleportTo(x, z);
     this.updatePlayerCoordinates(this.player.mesh.position);
     this.updateTestMapPlayer(this.player.mesh.position);

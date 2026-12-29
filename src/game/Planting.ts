@@ -53,6 +53,7 @@ class Spacing {
 export function plantLandscape(view: Scenery, terrain: TerrainSurface): void {
   const random = createRandom(0xace915);
   const spacing = new Spacing();
+  const { minX, maxX, minZ, maxZ } = terrain.playableBounds;
 
   function understory(x: number, z: number, distance: number, count: number): void {
     const direction = random() * TAU;
@@ -122,13 +123,15 @@ export function plantLandscape(view: Scenery, terrain: TerrainSurface): void {
 
   // One jittered candidate per small parcel. Moist slopes favour continuous
   // stands of trees, drier ground opens up into savanna and stone outcrops.
-  const limit = terrain.playableHalfExtent - 35;
-  const parcels = Math.floor(limit / 74);
-  for (let i = -parcels; i < parcels; i++) {
-    for (let j = -parcels; j < parcels; j++) {
+  const west = minX + 35;
+  const east = maxX - 35;
+  const south = minZ + 35;
+  const north = maxZ - 35;
+  for (let i = Math.floor(west / 74); i < Math.ceil(east / 74); i++) {
+    for (let j = Math.floor(south / 74); j < Math.ceil(north / 74); j++) {
       const x = (i + random()) * 74;
       const z = (j + random()) * 74;
-      if (Math.abs(x) > limit || Math.abs(z) > limit) continue;
+      if (x < west || x > east || z < south || z > north) continue;
       const woods = woodland(x, z);
       const ash = ashCover(x, z);
       const trail = trailDistance(x, z);
@@ -173,9 +176,9 @@ export function plantLandscape(view: Scenery, terrain: TerrainSurface): void {
   }
 
   // A separate lower layer bridges the open grass and the tree line.
-  for (let i = 0; i < 64000; i++) {
-    const x = (random() * 2 - 1) * limit;
-    const z = (random() * 2 - 1) * limit;
+  for (let i = 0; i < 36000; i++) {
+    const x = west + random() * (east - west);
+    const z = south + random() * (north - south);
     if (
       ashCover(x, z) > 0.8 ||
       trailDistance(x, z) < 49 ||
@@ -192,17 +195,20 @@ export function plantLandscape(view: Scenery, terrain: TerrainSurface): void {
     const r = 2940 + random() * 750;
     const x = VOLCANO_POSITION.x + Math.cos(a) * r;
     const z = VOLCANO_POSITION.z + Math.sin(a) * r;
-    if (Math.max(x, z) < 8080 || Math.max(x, z) > 8920 || !spacing.reserve(x, z, 62)) continue;
+    const edgeOffset = Math.max(x - maxX, z - maxZ);
+    if (edgeOffset < -920 || edgeOffset > -80 || !spacing.reserve(x, z, 62)) continue;
     if (random() < 0.28) tree("snag", x, z, 0.7 + random() * 0.75);
     else rock(random() < 0.22 ? "crag" : "boulder", x, z, 12 + random() * 22, 9 + random() * 35);
   }
 
   // Overlapping, weathered cliffs behind the traversable slopes.
   for (let side = 0; side < 4; side++) {
-    for (let along = -10300; along < 10500; along += 140 + random() * 320) {
-      const edge = 9580 + random() * 710;
-      const x = side < 2 ? (side === 0 ? -edge : edge) : along;
-      const z = side < 2 ? along : side === 2 ? -edge : edge;
+    const alongMin = side < 2 ? minZ : minX;
+    const alongMax = side < 2 ? maxZ : maxX;
+    for (let along = alongMin - 1300; along < alongMax + 1500; along += 140 + random() * 320) {
+      const edge = 580 + random() * 710;
+      const x = side < 2 ? (side === 0 ? minX - edge : maxX + edge) : along;
+      const z = side < 2 ? along : side === 2 ? minZ - edge : maxZ + edge;
       const h = 135 + 550 * fractalNoise(along / 1550, side + 26, 3) ** 2;
       view.place("ridge", x, z, random() * TAU, 245 + random() * 225, h, 310);
     }

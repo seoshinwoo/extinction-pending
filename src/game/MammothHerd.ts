@@ -97,15 +97,15 @@ function createAllowedMammothRegion(
     1 / Math.hypot(approachX, approachZ);
   const normalizedApproachX = approachX * inverseApproachLength;
   const normalizedApproachZ = approachZ * inverseApproachLength;
-  const mapLimit = terrain.playableHalfExtent - 90;
+  const { minX, maxX, minZ, maxZ } = terrain.playableBounds;
   const volcanoClearance = volcanoFootprintRadius + 100;
   const volcanoClearanceSquared =
     volcanoClearance * volcanoClearance;
 
   return (x: number, z: number): boolean => {
     if (
-      Math.abs(x) > mapLimit ||
-      Math.abs(z) > mapLimit
+      x < minX + 90 || x > maxX - 90 ||
+      z < minZ + 90 || z > maxZ - 90
     ) {
       return false;
     }

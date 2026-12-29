@@ -1,4 +1,19 @@
-export const PLAYER_START_POSITION = { x: -7_000, z: -7_000 } as const;
+export interface MapBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+// Retain the upper-right three-by-three cells of the original map.
+export const PLAYABLE_BOUNDS: MapBounds = {
+  minX: -4_500,
+  maxX: 9_000,
+  minZ: -4_500,
+  maxZ: 9_000,
+};
+
+export const PLAYER_START_POSITION = { x: -3_500, z: -3_500 } as const;
 export const VOLCANO_POSITION = { x: 5_500, z: 5_500 } as const;
 
 export const UFO_POSITION = { x: 6_933, z: 7_267 } as const;
@@ -13,7 +28,7 @@ interface MammothSpawnPoint {
  * denser toward the volcano without placing any mammoth in the UFO arena.
  */
 export const MAMMOTH_SPAWN_POINTS = [
-  { x: -4_364, z: -5_636 },
+  { x: -2_250, z: -3_650 },
   { x: -3_778, z: -2_222 },
 
   { x: -401, z: -2_099 },
@@ -35,12 +50,12 @@ interface MeteorShelterConfiguration {
 }
 
 export const METEOR_SHELTER_CONFIGURATIONS: readonly MeteorShelterConfiguration[] = [
-  { x: -5_250, z: -4_250, yaw: 0.62, scale: 1.08 },
-  { x: -2_650, z: -5_350, yaw: 2.14, scale: 0.92 },
+  { x: -3_940, z: -2_820, yaw: 0.62, scale: 1.08 },
+  { x: -1_350, z: -3_980, yaw: 2.14, scale: 0.92 },
   { x: -2_050, z: -1_650, yaw: 0.18, scale: 1.16 },
   { x: 850, z: -3_550, yaw: 2.72, scale: 0.88 },
   { x: 1_350, z: 250, yaw: 0.82, scale: 1.04 },
-  { x: -4_350, z: 2_450, yaw: 1.72, scale: 1.22 },
+  { x: -4_080, z: 2_450, yaw: 1.72, scale: 1.22 },
   { x: 400, z: 5_150, yaw: 2.3, scale: 0.96 },
   { x: 6_450, z: -2_750, yaw: 0.34, scale: 1.12 },
   { x: 7_500, z: 1_450, yaw: 2.86, scale: 0.9 },
@@ -161,22 +176,17 @@ function indexSegment([x, z]: Point, [endX, endZ]: Point): void {
   }
 }
 
-const fork: Point = [-6150, -6110];
+const fork: Point = [-3190, -3060];
 trail(
-  [-8130, -7680],
-  [-7420, -7340],
+  [-4340, -4200],
+  [-3920, -3840],
   start,
-  [-6860, -6890],
-  [-6780, -6765],
-  [-6720, -6550],
-  [-6570, -6320],
+  [-3360, -3390],
+  [-3280, -3265],
   fork,
-  [-5700, -5440],
-  [-5480, -4570],
+  [-3560, -2950],
   mouths[0],
-  [-5060, -4370],
-  [-4820, -3950],
-  [-4500, -3450],
+  [-4020, -2520],
   mammoths[1],
   mouths[2],
   [-1260, -1050],
@@ -186,7 +196,7 @@ trail(
   mammoths[6],
   mammoths[8],
 );
-trail(fork, [-5340, -5910], mammoths[0], mouths[1], [-1650, -4570], mammoths[2], mouths[2]);
+trail(fork, [-2760, -3380], mammoths[0], mouths[1], [-980, -3180], mammoths[2], mouths[2]);
 trail(
   mammoths[3],
   mammoths[5],
@@ -216,7 +226,7 @@ trail(
 );
 trail(
   mouths[1],
-  [-680, -5270],
+  [-680, -4070],
   mouths[3],
   [2300, -2740],
   [3630, -2800],
@@ -230,8 +240,8 @@ trail(
 trail(mouths[3], [1000, -2180], [690, -1090], mouths[4], mammoths[4]);
 trail(
   mammoths[1],
-  [-4600, -480],
-  [-4850, 1200],
+  [-4140, -480],
+  [-4200, 1200],
   mouths[5],
   [-2850, 3660],
   [-1820, 4790],

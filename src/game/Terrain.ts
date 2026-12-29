@@ -9,12 +9,14 @@ import {
   fractalNoise,
   METEOR_SHELTER_CONFIGURATIONS,
   mix,
+  PLAYABLE_BOUNDS,
   PLAYER_START_POSITION,
   smoothstep,
   trailDistance,
   VOLCANO_POSITION,
   woodland,
 } from "./MapLayout";
+import type { MapBounds } from "./MapLayout";
 import { plantLandscape } from "./Planting";
 import { Scenery } from "./Scenery";
 import { GroundMesh } from "@babylonjs/core/Meshes/groundMesh";
@@ -26,14 +28,15 @@ import type { CollisionObstacle } from "./CollisionWorld";
 
 export { PLAYER_START_POSITION, VOLCANO_POSITION };
 
-const MAP_SIZE = 20_000;
-const VISUAL_SIZE = 24_000;
-const VISUAL_HALF_SIZE = VISUAL_SIZE / 2;
-const PLAYABLE_HALF_SIZE = 9_000;
+const MAP_SIZE = PLAYABLE_BOUNDS.maxX - PLAYABLE_BOUNDS.minX;
+const VISUAL_PADDING = 3_000;
+const VISUAL_MIN_X = PLAYABLE_BOUNDS.minX - VISUAL_PADDING;
+const VISUAL_MIN_Z = PLAYABLE_BOUNDS.minZ - VISUAL_PADDING;
+const VISUAL_SIZE = MAP_SIZE + VISUAL_PADDING * 2;
 const CHUNKS_PER_AXIS = 5;
 const CHUNK_SIZE = VISUAL_SIZE / CHUNKS_PER_AXIS;
-const CHUNK_SUBDIVISIONS = 128;
-export const TERRAIN_GRID_STEP = CHUNK_SIZE / CHUNK_SUBDIVISIONS;
+export const TERRAIN_GRID_STEP = 37.5;
+const CHUNK_SUBDIVISIONS = CHUNK_SIZE / TERRAIN_GRID_STEP;
 
 interface MeteorShelterRegion {
   x: number;
@@ -48,7 +51,7 @@ interface MeteorShelterRegion {
 
 export interface TerrainSurface {
   readonly mapSize: number;
-  readonly playableHalfExtent: number;
+  readonly playableBounds: MapBounds;
   addCollisionObstacle(obstacle: CollisionObstacle): number;
   addCollisionTriangleSurface(positions: Float32Array): number;
   constrainPosition(position: Vector3): void;
@@ -69,7 +72,7 @@ export interface TerrainSurface {
 
 export class Terrain implements TerrainSurface {
   readonly mapSize = MAP_SIZE;
-  readonly playableHalfExtent = PLAYABLE_HALF_SIZE;
+  readonly playableBounds = PLAYABLE_BOUNDS;
   private readonly chunks: readonly GroundMesh[];
   private readonly collisionWorld: CollisionWorld;
   private readonly meteorShelters: MeteorShelterRegion[] = [];
@@ -106,21 +109,22 @@ export class Terrain implements TerrainSurface {
   }
 
   constrainPosition(position: Vector3): void {
-    position.x = Math.max(-this.playableHalfExtent, Math.min(this.playableHalfExtent, position.x));
-    position.z = Math.max(-this.playableHalfExtent, Math.min(this.playableHalfExtent, position.z));
+    const { minX, maxX, minZ, maxZ } = this.playableBounds;
+    position.x = Math.max(minX, Math.min(maxX, position.x));
+    position.z = Math.max(minZ, Math.min(maxZ, position.z));
   }
 
   getHeightAt(x: number, z: number): number {
     const xIndex = Math.max(
       0,
-      Math.min(CHUNKS_PER_AXIS - 1, Math.floor((x + VISUAL_HALF_SIZE) / CHUNK_SIZE)),
+      Math.min(CHUNKS_PER_AXIS - 1, Math.floor((x - VISUAL_MIN_X) / CHUNK_SIZE)),
     );
     const zIndex = Math.max(
       0,
       Math.min(
         CHUNKS_PER_AXIS - 1,
         // Babylon ground tiles include the +Z edge and exclude the -Z edge.
-        Math.ceil((z + VISUAL_HALF_SIZE) / CHUNK_SIZE) - 1,
+        Math.ceil((z - VISUAL_MIN_Z) / CHUNK_SIZE) - 1,
       ),
     );
     const chunk = this.chunks[zIndex * CHUNKS_PER_AXIS + xIndex];
@@ -177,8 +181,8 @@ function createTerrainChunk(
   xIndex: number,
   zIndex: number,
 ): GroundMesh {
-  const centerX = -VISUAL_HALF_SIZE + CHUNK_SIZE * (xIndex + 0.5);
-  const centerZ = -VISUAL_HALF_SIZE + CHUNK_SIZE * (zIndex + 0.5);
+  const centerX = VISUAL_MIN_X + CHUNK_SIZE * (xIndex + 0.5);
+  const centerZ = VISUAL_MIN_Z + CHUNK_SIZE * (zIndex + 0.5);
   const ground = MeshBuilder.CreateGround(
     `terrain-${xIndex}-${zIndex}`,
     {
@@ -389,14 +393,16 @@ function sampleTerrainHeight(x: number, z: number): number {
   const rough = (fractalNoise(warpedX * 0.0048 - 29, warpedZ * 0.0048 + 73, 3) - 0.5) * 12;
   let height = broad + rolling + rough;
 
-  const nearbyRockHill = 1 - smoothstep(140, 680, Math.hypot(x + 6_250, z + 6_050));
-  const nearbySoilBasin = 1 - smoothstep(160, 760, Math.hypot(x + 7_350, z + 6_100));
+  const spawnX = x - PLAYER_START_POSITION.x;
+  const spawnZ = z - PLAYER_START_POSITION.z;
+  const nearbyRockHill = 1 - smoothstep(140, 680, Math.hypot(spawnX - 750, spawnZ - 950));
+  const nearbySoilBasin = 1 - smoothstep(160, 760, Math.hypot(spawnX + 350, spawnZ - 900));
   height += nearbyRockHill * 32 - nearbySoilBasin * 7;
 
   const spawnBlend = smoothstep(
     70,
     340,
-    Math.hypot(x - PLAYER_START_POSITION.x, z - PLAYER_START_POSITION.z),
+    Math.hypot(spawnX, spawnZ),
   );
   height *= spawnBlend;
 
@@ -405,8 +411,8 @@ function sampleTerrainHeight(x: number, z: number): number {
   height = height * (1 - volcanoPlateau * 0.88) + 34 * volcanoPlateau * 0.88;
 
   const edgeCoordinate = boundaryCoordinate(x, z);
-  const ridgeRise = smoothstep(8_650, 9_850, edgeCoordinate);
-  const ridgeFall = 1 - smoothstep(10_350, 11_700, edgeCoordinate);
+  const ridgeRise = smoothstep(-350, 850, edgeCoordinate);
+  const ridgeFall = 1 - smoothstep(1_350, 2_700, edgeCoordinate);
   const ridgeVariation = 185 + fractalNoise(x * 0.0008 + 313, z * 0.0008 - 227, 4) * 105;
   height += ridgeRise * ridgeFall * ridgeVariation;
   return height;
@@ -414,5 +420,6 @@ function sampleTerrainHeight(x: number, z: number): number {
 
 function boundaryCoordinate(x: number, z: number): number {
   const irregularity = (fractalNoise(x * 0.00055 + 419, z * 0.00055 - 337, 3) - 0.5) * 310;
-  return Math.max(Math.abs(x), Math.abs(z)) + irregularity;
+  const { minX, maxX, minZ, maxZ } = PLAYABLE_BOUNDS;
+  return Math.max(minX - x, x - maxX, minZ - z, z - maxZ) + irregularity;
 }

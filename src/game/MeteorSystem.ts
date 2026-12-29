@@ -9,9 +9,10 @@ import { extractWorldCollisionSurface } from "./MeshCollisionSurface";
 import { TERRAIN_GRID_STEP, type TerrainSurface } from "./Terrain";
 import { gameAudio } from "./GameAudio";
 
-const MAX_METEORS = 150;
-const WORLD_METEOR_COUNT = 120;
-const NEARBY_METEOR_COUNT = MAX_METEORS - WORLD_METEOR_COUNT;
+// Match the world-wide density of the original map at its reduced area.
+const WORLD_METEOR_COUNT = 68;
+const NEARBY_METEOR_COUNT = 30;
+const MAX_METEORS = WORLD_METEOR_COUNT + NEARBY_METEOR_COUNT;
 const METEOR_SIZE_MULTIPLIER = 2;
 const MAP_EDGE_PADDING = 24 * METEOR_SIZE_MULTIPLIER;
 
@@ -183,15 +184,19 @@ export class MeteorSystem {
   }
 
   private getWorldLandingPosition(): { x: number; z: number } {
-    const extent = this.terrain.playableHalfExtent - MAP_EDGE_PADDING;
+    const { minX, maxX, minZ, maxZ } = this.terrain.playableBounds;
     return {
-      x: -extent + Math.random() * extent * 2,
-      z: -extent + Math.random() * extent * 2,
+      x: minX + MAP_EDGE_PADDING + Math.random() * (maxX - minX - MAP_EDGE_PADDING * 2),
+      z: minZ + MAP_EDGE_PADDING + Math.random() * (maxZ - minZ - MAP_EDGE_PADDING * 2),
     };
   }
 
   private getNearbyLandingPosition(playerPosition: Vector3): { x: number; z: number } {
-    const extent = this.terrain.playableHalfExtent - MAP_EDGE_PADDING;
+    const { minX, maxX, minZ, maxZ } = this.terrain.playableBounds;
+    const west = minX + MAP_EDGE_PADDING;
+    const east = maxX - MAP_EDGE_PADDING;
+    const south = minZ + MAP_EDGE_PADDING;
+    const north = maxZ - MAP_EDGE_PADDING;
 
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const angle = Math.random() * Math.PI * 2;
@@ -201,14 +206,14 @@ export class MeteorSystem {
       const x = playerPosition.x + Math.cos(angle) * distance;
       const z = playerPosition.z + Math.sin(angle) * distance;
 
-      if (Math.abs(x) <= extent && Math.abs(z) <= extent) {
+      if (x >= west && x <= east && z >= south && z <= north) {
         return { x, z };
       }
     }
 
     return {
-      x: clamp(playerPosition.x, -extent, extent),
-      z: clamp(playerPosition.z, -extent, extent),
+      x: clamp(playerPosition.x, west, east),
+      z: clamp(playerPosition.z, south, north),
     };
   }
 
