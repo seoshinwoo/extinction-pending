@@ -46,8 +46,9 @@ export class PlayerHat {
       // The death clip lands on the dinosaur's right side. Fold the exposed
       // edge against the floor as the crown descends, in unscaled model units.
       mount.computeWorldMatrix(true);
+      // Babylon puts the preview's glTF reflection sign on the Y scale.
       const height = (mount.absolutePosition.y - playerRoot.absolutePosition.y)
-        / playerRoot.absoluteScaling.y;
+        / Math.abs(playerRoot.absoluteScaling.y);
       const contact = Math.max(0, Math.min(1, (9 - height) / 4));
       for (const target of this.contactTargets) target.influence = contact;
     });
