@@ -1,5 +1,6 @@
 import "./style.css";
 import { createCustomMenu } from "./CustomMenu";
+import { setupMapNavigation } from "./MapNavigation";
 import type { Game } from "./game/Game";
 import { maps } from "./game/MapCatalog";
 import { gameAudio } from "./game/GameAudio";
@@ -19,6 +20,7 @@ const frontMenu = requireElement<HTMLElement>(".front-menu");
 const optionPanel = requireElement<HTMLElement>(".option-panel");
 const startButton = requireElement<HTMLButtonElement>("#game-start");
 const mapPicker = requireElement<HTMLFieldSetElement>(".map-picker");
+const mapTrack = requireElement<HTMLElement>(".map-track");
 const optionButton = requireElement<HTMLButtonElement>("#open-options");
 const homeButton = requireElement<HTMLButtonElement>("#close-options");
 const startStatus = requireElement<HTMLElement>("#start-status");
@@ -54,19 +56,16 @@ for (const map of maps) {
   const title = document.createElement("span");
   title.textContent = map.title;
   card.append(radio, title);
-  mapPicker.append(card);
+  mapTrack.append(card);
 }
-mapPicker.addEventListener("change", updateMapSelection);
-window.addEventListener("pageshow", updateMapSelection);
-updateMapSelection();
+setupMapNavigation(mapPicker, updateMapSelection);
 
 function cssImage(url: string): string {
   return `url(${JSON.stringify(url)})`;
 }
 
-function updateMapSelection(): void {
-  const id = mapPicker.querySelector<HTMLInputElement>("input:checked")?.value;
-  selectedMap = maps.find(map => map.id === id) ?? maps[0];
+function updateMapSelection(index: number): void {
+  selectedMap = maps[index];
   const { artwork, portraitArtwork, theme, backgroundShade } = selectedMap;
   frontScreen.style.setProperty("--map-artwork", cssImage(artwork));
   frontScreen.style.setProperty("--map-portrait", cssImage(portraitArtwork ?? artwork));

@@ -70,7 +70,9 @@ body {
   display: grid;
   place-items: center;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  padding-block: 8vh 10vh;
+  /* Split the space left after adding the position bar between both margins. */
+  --position-space: min(12px, 2vh);
+  padding-block: calc(9vh - var(--position-space) / 2);
 }
 
 .game-title {
@@ -106,15 +108,104 @@ body {
 }
 
 .map-picker {
+  --arrow-width: clamp(34px, 10vw, 46px);
+  --card-gap: clamp(6px, 2vw, 10px);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
-  gap: inherit;
+  grid-template-columns: var(--arrow-width) minmax(0, 1fr) var(--arrow-width);
+  align-items: center;
+  justify-self: center;
+  width: min(calc(100% + 2 * var(--arrow-width) - 6px), 98vw);
+  box-sizing: border-box;
+  row-gap: calc(var(--position-space) - 3px);
   margin: 0;
   border: 0;
-  padding: 3px;
+  padding: 3px 0 2px;
   min-width: 0;
-  max-height: min(32vh, 210px);
-  overflow: auto;
+  user-select: none;
+}
+
+.map-arrow {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff3df;
+  cursor: pointer;
+}
+
+.map-arrow svg {
+  width: min(22px, 55%);
+  height: auto;
+  padding: 5px;
+  border-radius: 50%;
+  border: 1px solid #ddd7c79c;
+  background: #0c1922df;
+  box-shadow: 0 2px 6px #0005;
+}
+
+.map-arrow:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.map-arrow:hover:enabled svg {
+  color: #152128;
+  background: var(--map-title, #ffc183);
+}
+
+.map-arrow:focus-visible {
+  outline: none;
+}
+
+.map-arrow:focus-visible svg {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+.map-viewport {
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+}
+
+.map-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% + var(--card-gap)) / var(--visible-maps) - var(--card-gap));
+  gap: var(--card-gap);
+  transform: translateX(calc(-1 * var(--first-map) * (100% + var(--card-gap)) / var(--visible-maps)));
+}
+
+.map-position {
+  grid-column: 2;
+  height: 4px;
+  border-radius: 4px;
+  background: #09151dcc;
+  box-shadow: 0 0 0 1px #fff3df42;
+  pointer-events: none;
+}
+
+.map-position::before {
+  content: "";
+  display: block;
+  position: relative;
+  --segment-width: calc(100% / var(--map-count));
+  width: var(--segment-width);
+  left: calc(var(--map-index) * var(--segment-width));
+  height: 100%;
+  border-radius: inherit;
+  background: #c0c0c0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-track {
+    transition: transform 200ms ease-out;
+  }
+
+  .map-position::before {
+    transition: left 200ms ease-out;
+  }
 }
 
 .map-card {
@@ -154,7 +245,7 @@ body {
 
 .map-card input:focus-visible {
   outline: 2px solid white;
-  outline-offset: 3px;
+  outline-offset: -4px;
 }
 
 .map-card input:hover {
@@ -195,7 +286,8 @@ body {
 
 @media (max-height: 600px) {
   .front-menu {
-    padding-block: 4vh 7vh;
+    --position-space: min(12px, 3vh);
+    padding-block: calc(5.5vh - var(--position-space) / 2);
   }
 
   .front-menu__actions {
@@ -216,6 +308,16 @@ body {
     min-height: clamp(32px, 9.5vh, 47px);
     padding: 4px;
     font-size: clamp(13px, 3.8vh, 16px);
+  }
+}
+
+@media (max-width: 420px) {
+  .map-card {
+    font-size: clamp(12px, 3.7vw, 15px);
+  }
+
+  .map-card span {
+    padding: 6px 5px;
   }
 }
 
@@ -271,6 +373,14 @@ body {
   font-size: 0.875rem;
   text-align: center;
   text-shadow: 0 2px 5px #080b0c, 0 0 10px #080b0c;
+}
+
+@media (max-height: 600px) {
+  .front-menu__status {
+    margin-top: 0;
+    font-size: min(14px, 3.5vh);
+    line-height: 1.1;
+  }
 }
 
 .option-panel,

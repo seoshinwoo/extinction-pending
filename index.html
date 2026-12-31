@@ -22,7 +22,22 @@
           </div>
         </div>
         <div class="front-menu__actions">
-          <fieldset class="map-picker" aria-label="Choose map"></fieldset>
+          <fieldset class="map-picker" aria-label="Choose map">
+            <button class="map-arrow" id="previous-map" type="button" aria-label="Previous map">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 5-7 7 7 7" />
+              </svg>
+            </button>
+            <div class="map-viewport">
+              <div class="map-track"></div>
+            </div>
+            <button class="map-arrow" id="next-map" type="button" aria-label="Next map">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+            <div class="map-position" aria-hidden="true"></div>
+          </fieldset>
           <button class="menu-button menu-button--primary" id="game-start" type="button">
             Game Start
           </button>
