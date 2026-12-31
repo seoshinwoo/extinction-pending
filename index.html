@@ -15,12 +15,56 @@
     <main class="front-screen">
       <section class="front-menu" aria-labelledby="game-title">
         <h1 class="game-title" id="game-title">Extinction <span>Pending</span></h1>
+        <div id="home-preview">
+          <div class="dino-preview">
+            <div class="dino-ground"></div>
+            <canvas aria-label="Your dinosaur"></canvas>
+          </div>
+        </div>
         <div class="front-menu__actions">
           <button class="menu-button menu-button--primary" id="game-start" type="button">
             Game Start
           </button>
+          <button class="menu-button" id="open-custom" type="button">Custom</button>
           <button class="menu-button" id="open-options" type="button">Option</button>
           <p class="front-menu__status" id="start-status" role="status"></p>
+        </div>
+      </section>
+      <section class="custom-panel" aria-labelledby="custom-title" hidden>
+        <div class="custom-stage">
+          <div class="option-panel__header">
+            <button class="home-button" id="close-custom" type="button" aria-label="Return to main menu" title="Home">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6" />
+              </svg>
+            </button>
+            <h2 id="custom-title">Custom</h2>
+            <p id="custom-status" role="status"></p>
+          </div>
+          <div id="custom-preview"></div>
+          <div class="custom-actions">
+            <button class="menu-button menu-button--primary" id="apply-custom" type="button" disabled>Apply</button>
+            <button class="menu-button" id="reset-custom" type="button">Reset</button>
+          </div>
+        </div>
+        <div class="custom-collection">
+          <div class="custom-tabs" role="tablist" aria-label="Customize">
+            <button id="skin-tab" type="button" role="tab" aria-selected="true" aria-controls="skin-grid">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a9 9 0 1 0 0 18c2 0 2.8-1.5 1.6-3.1-1.2-1.6-.2-3.4 1.6-3.4H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3Z"/>
+                <circle cx="7" cy="12" r=".8"/><circle cx="10" cy="8" r=".8"/><circle cx="15" cy="8" r=".8"/>
+              </svg>
+              Skin
+            </button>
+            <button id="hat-tab" type="button" role="tab" aria-selected="false" aria-controls="hat-grid" tabindex="-1">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m5 14 2-9q.3-1.5 2-1l3 1 3-1q1.7-.5 2 1l2 9M6 11q6 2 12 0M5 14q7 2.5 14 0l2-1q2.5 6-9 6T3 13Z"/>
+              </svg>
+              Hat
+            </button>
+          </div>
+          <div class="custom-grid" id="skin-grid" role="tabpanel" aria-labelledby="skin-tab"></div>
+          <div class="custom-grid" id="hat-grid" role="tabpanel" aria-labelledby="hat-tab" hidden></div>
         </div>
       </section>
       <section class="option-panel" aria-labelledby="option-title" hidden>

@@ -1,6 +1,9 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Scene } from "@babylonjs/core/scene";
+import { trexSkinController } from "../skins/applyTrexSkin";
+import type { SkinCatalog } from "../skins/trex";
+import { trexFiles, type Appearance } from "./Appearance";
 import { Input } from "./Input";
 import { gameAudio } from "./GameAudio";
 import { PLAYABLE_BOUNDS } from "./MapLayout";
@@ -53,7 +56,7 @@ export class Game {
     this.testMapVolcano = document.querySelector(".test-map__volcano")!;
   }
 
-  async start(): Promise<void> {
+  async start(custom?: { appearance: Appearance; catalog: SkinCatalog }): Promise<void> {
     const world = await createWorld(this.scene);
     this.camera = world.camera;
     this.player = await Player.create(this.scene, world.terrain, world.shadows);
@@ -67,6 +70,17 @@ export class Game {
     this.player.mesh
       .getChildMeshes()
       .forEach((mesh) => world.shadows.addShadowCaster(mesh));
+    if (custom) {
+      const { appearance, catalog } = custom;
+      const meshes = this.player.mesh.getChildMeshes();
+      const results = await Promise.allSettled([
+        appearance.skin && trexSkinController(meshes, catalog, trexFiles.read)(appearance.skin),
+        appearance.hat && this.player.hat.equip(appearance.hat),
+      ]);
+      for (const result of results) {
+        if (result.status === "rejected") console.warn("Could not load player appearance.", result.reason);
+      }
+    }
     this.mammothHerd = await MammothHerd.create(
       this.scene,
       world.terrain,

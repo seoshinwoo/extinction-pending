@@ -1,4 +1,5 @@
 import "./style.css";
+import { createCustomMenu } from "./CustomMenu";
 import type { Game } from "./game/Game";
 import { gameAudio } from "./game/GameAudio";
 
@@ -33,6 +34,7 @@ const pauseOptionsButton = requireElement<HTMLButtonElement>("#pause-options");
 const pauseRestartButton = requireElement<HTMLButtonElement>("#pause-restart");
 const volumeKey = "extinction-pending.game-volume";
 const fullscreenKey = "extinction-pending.fullscreen";
+const customMenu = createCustomMenu();
 
 let game: Game | undefined;
 let loading = false;
@@ -160,6 +162,7 @@ function endGame(): void {
   optionPanel.hidden = true;
   startStatus.textContent = "";
   startButton.disabled = false;
+  customMenu.openButton.disabled = false;
   optionButton.disabled = false;
 }
 
@@ -260,6 +263,7 @@ async function startGame(): Promise<void> {
   }
   loading = true;
   startButton.disabled = true;
+  customMenu.openButton.disabled = true;
   optionButton.disabled = true;
   startStatus.textContent = "Loading game…";
 
@@ -269,7 +273,7 @@ async function startGame(): Promise<void> {
     const { Game } = await import("./game/Game");
     gameView.hidden = false;
     game = new Game(canvas);
-    await game.start();
+    await game.start(await customMenu.selection());
     frontScreen.hidden = true;
     gameView.inert = false;
     canvas.focus({ preventScroll: true });

@@ -33,9 +33,31 @@ export function trexSkinController(meshes: AbstractMesh[], catalog: SkinCatalog,
     if (material instanceof PBRMaterial) materials.set(material.name, material);
   }
   const scene = meshes[0].getScene();
+  const original = Array.from(materials.values(), (material) => ({
+    material,
+    properties: {
+      albedoColor: material.albedoColor,
+      albedoTexture: material.albedoTexture,
+      roughness: material.roughness,
+      useAlphaFromAlbedoTexture: material.useAlphaFromAlbedoTexture,
+      alphaCutOff: material.alphaCutOff,
+      transparencyMode: material.transparencyMode,
+      allowShaderHotSwapping: material.allowShaderHotSwapping,
+    },
+  }));
+  const vertexColors = meshes.map((mesh) => mesh.useVertexColors);
   let request = 0;
   return async (id: string) => {
     const version = ++request;
+    if (!id) {
+      for (const { material, properties } of original) {
+        const texture = material.albedoTexture;
+        Object.assign(material, properties);
+        if (texture !== properties.albedoTexture) texture?.dispose();
+      }
+      meshes.forEach((mesh, i) => { mesh.useVertexColors = vertexColors[i]; });
+      return true;
+    }
     const updates = skinMaterials(catalog, id).map((style) => {
       const material = materials.get(style.name);
       if (!material) throw new Error("기본 공룡 재질을 찾을 수 없습니다. " + style.name);
@@ -74,7 +96,9 @@ export function trexSkinController(meshes: AbstractMesh[], catalog: SkinCatalog,
         ? PBRMaterial.PBRMATERIAL_ALPHATEST
         : PBRMaterial.PBRMATERIAL_OPAQUE;
       material.albedoTexture = texture;
-      previous?.dispose();
+      if (previous && !original.some(({ properties }) => properties.albedoTexture === previous)) {
+        previous.dispose();
+      }
     });
     return true;
   };

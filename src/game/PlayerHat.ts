@@ -9,12 +9,12 @@ import { hats } from "./HatCatalog";
 
 export class PlayerHat {
   private readonly mount: TransformNode;
-  private readonly shadows: ShadowGenerator;
+  private readonly shadows?: ShadowGenerator;
   private current?: AssetContainer;
   private readonly contactTargets: MorphTarget[] = [];
   private request = 0;
 
-  constructor(skeleton: Skeleton, playerRoot: TransformNode, shadows: ShadowGenerator) {
+  constructor(skeleton: Skeleton, playerRoot: TransformNode, shadows?: ShadowGenerator) {
     this.shadows = shadows;
     const headBone = skeleton.bones.find((bone) => bone.name === "Head")!;
     const neckBone = headBone.getParent()!;
@@ -81,13 +81,13 @@ export class PlayerHat {
       const target = mesh.morphTargetManager?.getTargetByName("GroundContact");
       if (target) this.contactTargets.push(target);
     }
-    this.shadows.addShadowCaster(root);
+    this.shadows?.addShadowCaster(root);
     this.current = asset;
   }
 
   private remove(): void {
     if (this.current) {
-      this.shadows.removeShadowCaster(this.current.meshes[0]);
+      this.shadows?.removeShadowCaster(this.current.meshes[0]);
       this.contactTargets.length = 0;
       this.current.dispose();
       this.current = undefined;
