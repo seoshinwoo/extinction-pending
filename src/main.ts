@@ -17,6 +17,8 @@ const frontScreen = requireElement<HTMLElement>(".front-screen");
 const frontMenu = requireElement<HTMLElement>(".front-menu");
 const optionPanel = requireElement<HTMLElement>(".option-panel");
 const startButton = requireElement<HTMLButtonElement>("#game-start");
+const mapPicker = requireElement<HTMLFieldSetElement>(".map-picker");
+const iceAge = requireElement<HTMLInputElement>('input[value="ice-age"]');
 const optionButton = requireElement<HTMLButtonElement>("#open-options");
 const homeButton = requireElement<HTMLButtonElement>("#close-options");
 const startStatus = requireElement<HTMLElement>("#start-status");
@@ -162,6 +164,7 @@ function endGame(): void {
   optionPanel.hidden = true;
   startStatus.textContent = "";
   startButton.disabled = false;
+  mapPicker.disabled = false;
   customMenu.openButton.disabled = false;
   optionButton.disabled = false;
 }
@@ -262,18 +265,20 @@ async function startGame(): Promise<void> {
     return;
   }
   loading = true;
+  const map = iceAge.checked ? "ice-age" : "volcano";
+  mapPicker.disabled = true;
   startButton.disabled = true;
   customMenu.openButton.disabled = true;
   optionButton.disabled = true;
   startStatus.textContent = "Loading game…";
 
   try {
-    gameAudio.startAmbient();
+    gameAudio.startAmbient(map);
     void applyNativeFullscreen();
     const { Game } = await import("./game/Game");
     gameView.hidden = false;
     game = new Game(canvas);
-    await game.start(await customMenu.selection());
+    await game.start(await customMenu.selection(), map);
     frontScreen.hidden = true;
     gameView.inert = false;
     canvas.focus({ preventScroll: true });

@@ -10,7 +10,7 @@ const TAU = Math.PI * 2;
 
 // All parts of one species share a vertex-coloured mesh and one material.
 // Coordinates are in world units, with the root at the soil line.
-class Facets {
+export class Facets {
   private positions: number[] = [];
   private colors: number[] = [];
   private random = createRandom(415);

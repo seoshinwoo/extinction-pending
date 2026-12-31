@@ -9,22 +9,14 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { Alien } from "./Alien";
+import type { MapId } from "./MapLayout";
 import { Terrain, VOLCANO_POSITION } from "./Terrain";
-import type { TerrainSurface } from "./Terrain";
 import { createUfo } from "./Ufo";
-import type { EscapeUfo } from "./Ufo";
 import { VolcanoSystem } from "./VolcanoSystem";
 
-export interface World {
-  alien: Alien;
-  camera: ArcRotateCamera;
-  shadows: ShadowGenerator;
-  terrain: TerrainSurface;
-  ufo: EscapeUfo;
-  volcano: VolcanoSystem;
-}
+export type World = Awaited<ReturnType<typeof createWorld>>;
 
-export async function createWorld(scene: Scene): Promise<World> {
+export async function createWorld(scene: Scene, map: MapId = "volcano") {
   const skyColor = new Color3(0.95, 0.78, 0.64);
   scene.clearColor = new Color4(skyColor.r, skyColor.g, skyColor.b, 1);
   scene.ambientColor = new Color3(0.15, 0.15, 0.17);
@@ -46,7 +38,7 @@ export async function createWorld(scene: Scene): Promise<World> {
   camera.lowerRadiusLimit = 70;
   camera.upperRadiusLimit = 900;
   camera.attachControl(scene.getEngine().getRenderingCanvas(), true);
-  createDisasterSky(scene, camera);
+  if (map === "volcano") createDisasterSky(scene, camera);
 
   const ambientLight = new HemisphericLight(
     "ambient-light",
@@ -59,7 +51,7 @@ export async function createWorld(scene: Scene): Promise<World> {
 
   const sunlight = new DirectionalLight(
     "sunlight",
-    new Vector3(0.57, -0.84, -0.44).normalize(),
+    (map === "ice-age" ? new Vector3(0.75, -0.85, 0.38) : new Vector3(0.57, -0.84, -0.44)).normalize(),
     scene,
   );
   sunlight.intensity = 0.85;
@@ -80,6 +72,14 @@ export async function createWorld(scene: Scene): Promise<World> {
   shadows.normalBias = 0.42;
   shadows.setDarkness(0.12);
 
+  if (map === "ice-age") {
+    const { createIceAge } = await import("./ice/IceAge");
+    return {
+      map, camera, shadows,
+      ...createIceAge(scene, camera, ambientLight, sunlight, shadows),
+    } as const;
+  }
+
   const terrain = Terrain.create(scene, shadows);
   const volcano = await VolcanoSystem.create(scene, terrain);
   const ufo = await createUfo(scene, terrain, shadows);
@@ -87,7 +87,7 @@ export async function createWorld(scene: Scene): Promise<World> {
   alien.onDefeatedObservable.addOnce(() => {
     ufo.activateEscapeBeam();
   });
-  return { alien, camera, shadows, terrain, ufo, volcano };
+  return { map, alien, camera, shadows, terrain, ufo, volcano } as const;
 }
 
 function createDisasterSky(

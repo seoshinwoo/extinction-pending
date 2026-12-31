@@ -1,3 +1,5 @@
+export type MapId = "volcano" | "ice-age";
+
 export interface MapBounds {
   readonly minX: number;
   readonly maxX: number;

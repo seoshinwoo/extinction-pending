@@ -95,8 +95,112 @@ body {
 .front-menu__actions {
   position: relative;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  width: min(224px, 82vw);
+  width: min(314px, 86vw);
+}
+
+#game-start,
+.map-picker {
+  grid-column: 1 / -1;
+}
+
+.map-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: inherit;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.map-card {
+  --accent: #ffc183;
+  position: relative;
+  display: flex;
+  align-items: end;
+  box-sizing: border-box;
+  height: clamp(60px, 9vh, 86px);
+  border-radius: 5px;
+  background:
+    linear-gradient(20deg, #06121df2, #09152266 41%, transparent 74%),
+    var(--landscape) 97% 63% / 225% auto;
+  font: 750 16px/1.1 system-ui, sans-serif;
+  letter-spacing: .02em;
+  text-shadow: 0 1px 4px #000;
+  box-shadow: 0 4px 12px #0005;
+}
+
+.map-card--volcano {
+  --landscape: url("./assets/title-splash.webp");
+}
+
+.map-card--ice {
+  --landscape: url("./assets/ice-age.webp");
+  --accent: #81edff;
+}
+
+.map-card span {
+  padding: 9px 12px;
+}
+
+.map-card input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  border-radius: inherit;
+  border: 1px solid #ddd7c79c;
+  cursor: pointer;
+}
+
+.map-card input:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+.map-card input:hover {
+  border-color: white;
+}
+
+.map-card input:checked {
+  border: 2px solid var(--accent);
+}
+
+.map-card input:checked::after {
+  content: "✓";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 18px;
+  text-align: center;
+  color: #12212c;
+  border-radius: 50%;
+  font: 900 13px/18px system-ui, sans-serif;
+  background: var(--accent);
+}
+
+.front-screen:has(.map-card--ice input:checked) {
+  background-image:
+    radial-gradient(ellipse at center, transparent 35%, rgb(5 10 16 / 36%)),
+    url("./assets/ice-age.webp");
+}
+
+.front-screen:has(.map-card--ice input:checked) .game-title span {
+  color: #8eeaff;
+}
+
+.front-screen:has(.map-card--ice input:checked) #game-start {
+  color: #082539;
+  border-color: #c3faff;
+  background: linear-gradient(#a3f3ff, #53bce9);
+}
+
+.front-screen:has(.map-card--ice input:checked) #game-start:hover {
+  background: #c3faff;
 }
 
 #home-preview {
@@ -111,12 +215,21 @@ body {
 
   .front-menu__actions {
     gap: 1.25vh;
-    width: min(190px, 44vw);
+    width: min(265px, 76vw);
+  }
+
+  .map-card {
+    height: clamp(40px, 13.5vh, 64px);
+    font-size: 14px;
+  }
+
+  .map-card span {
+    padding: 6px 10px;
   }
 
   .front-menu__actions .menu-button {
     min-height: clamp(32px, 9.5vh, 47px);
-    padding-block: 4px;
+    padding: 4px;
     font-size: clamp(13px, 3.8vh, 16px);
   }
 }
@@ -348,6 +461,10 @@ body {
 }
 
 @media (orientation: portrait) {
+  .front-screen:has(.map-card--ice input:checked) {
+    background-position: center, 69% center;
+  }
+
   .front-screen {
     background-image:
       radial-gradient(ellipse at center, transparent 35%, rgb(5 10 16 / 36%)),
@@ -554,6 +671,14 @@ body[data-game-state="playing"] .touch-controls[data-input-mode="touch"] {
   border-radius: 50%;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+
+.test-map__surface canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .test-map__volcano {

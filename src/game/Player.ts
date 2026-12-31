@@ -20,6 +20,12 @@ import { PLAYER_START_POSITION } from "./Terrain";
 import type { TerrainSurface } from "./Terrain";
 
 const PLAYER_SCALE = 1.2;
+export interface PlayerTraversal {
+  readonly start: { x: number; z: number; yaw: number };
+  move(position: Vector3, direction: Vector3, distance: number, dt: number): void;
+  reset(): void;
+}
+
 const PLAYER_COLLISION_SEGMENTS: CollisionRigSegment[] = [
   { start: "Hips", end: "Torso", radius: 4.15, samples: 2 },
   { start: "Torso", end: "Shoulders", radius: 3.8, samples: 2 },
@@ -64,6 +70,7 @@ export class Player {
   private readonly attackOrigin: TransformNode;
   private readonly animations: readonly AnimationGroup[];
   private readonly terrain: TerrainSurface;
+  private readonly traversal?: PlayerTraversal;
   private readonly collisionRig: CollisionRig;
   private readonly hitFlash: HitFlash;
   private readonly walkSound: SpatialSoundLoop;
@@ -85,12 +92,14 @@ export class Player {
     collisionRig: CollisionRig,
     hitFlash: HitFlash,
     hat: PlayerHat,
+    traversal?: PlayerTraversal,
   ) {
     this.mesh = mesh;
     this.cameraTarget = cameraTarget;
     this.attackOrigin = attackOrigin;
     this.animations = animations;
     this.terrain = terrain;
+    this.traversal = traversal;
     this.collisionRig = collisionRig;
     this.hitFlash = hitFlash;
     this.hat = hat;
@@ -103,6 +112,7 @@ export class Player {
     scene: Scene,
     terrain: TerrainSurface,
     shadows: ShadowGenerator,
+    traversal?: PlayerTraversal,
   ): Promise<Player> {
     const result = await ImportMeshAsync(
       `${import.meta.env.BASE_URL}models/Trex_bighead.glb`,
@@ -130,17 +140,12 @@ export class Player {
       new CollisionRig(result.transformNodes, PLAYER_COLLISION_SEGMENTS),
       new HitFlash(result.meshes),
       new PlayerHat(result.skeletons[0], playerRoot, shadows),
+      traversal,
     );
 
-    player.mesh.position = new Vector3(
-      PLAYER_START_POSITION.x,
-      terrain.getHeightAt(
-        PLAYER_START_POSITION.x,
-        PLAYER_START_POSITION.z,
-      ),
-      PLAYER_START_POSITION.z,
-    );
-    player.mesh.rotation.y = 0;
+    const { x, z } = traversal?.start ?? PLAYER_START_POSITION;
+    player.mesh.position.set(x, terrain.getHeightAt(x, z), z);
+    player.mesh.rotation.y = traversal?.start.yaw ?? 0;
     player.play("TRex_Idle");
 
     return player;
@@ -240,6 +245,7 @@ export class Player {
   }
 
   teleportTo(x: number, z: number): void {
+    this.traversal?.reset();
     this.mesh.position.x = x;
     this.mesh.position.z = z;
     this.terrain.constrainPosition(this.mesh.position);
@@ -311,41 +317,29 @@ export class Player {
       );
     }
 
-    if (isMoving) {
-      const movementDistance =
-        Player.moveSpeed *
-        (isSprinting ? Player.sprintSpeedMultiplier : 1) *
-        deltaSeconds;
-      const steps = Math.max(
-        1,
-        Math.ceil(movementDistance / Player.movementStep),
-      );
-      const stepDistance = movementDistance / steps;
-
-      for (let step = 0; step < steps; step += 1) {
-        this.mesh.position.addInPlace(
-          movementDirection.scale(stepDistance),
-        );
-        this.terrain.constrainPosition(this.mesh.position);
-        this.mesh.position.y = this.terrain.getHeightAt(
-          this.mesh.position.x,
-          this.mesh.position.z,
-        );
+    const speed = Player.moveSpeed * (isSprinting ? Player.sprintSpeedMultiplier : 1);
+    const distance = isMoving ? speed * deltaSeconds : 0;
+    const steps = Math.max(1, Math.ceil(distance / Player.movementStep));
+    const position = this.mesh.position;
+    if (isMoving || this.traversal) {
+      for (let step = 0; step < steps; step++) {
+        if (this.traversal) {
+          this.traversal.move(position, movementDirection, distance / steps, deltaSeconds / steps);
+        } else {
+          movementDirection.scaleAndAddToRef(distance / steps, position);
+          this.terrain.constrainPosition(position);
+          position.y = this.terrain.getHeightAt(position.x, position.z);
+        }
         this.collisionRig.resolveRoot(this.mesh, this.terrain);
       }
     }
 
-    this.terrain.constrainPosition(this.mesh.position);
-    this.mesh.position.y = this.terrain.getHeightAt(
-      this.mesh.position.x,
-      this.mesh.position.z,
-    );
+    this.terrain.constrainPosition(position);
+    if (!this.traversal) position.y = this.terrain.getHeightAt(position.x, position.z);
     this.collisionRig.resolveRoot(this.mesh, this.terrain);
-    this.terrain.constrainPosition(this.mesh.position);
-    this.mesh.position.y = this.terrain.getHeightAt(
-      this.mesh.position.x,
-      this.mesh.position.z,
-    );
+    this.terrain.constrainPosition(position);
+    const ground = this.terrain.getHeightAt(position.x, position.z);
+    position.y = this.traversal ? Math.max(ground, position.y) : ground;
 
     const attack = this.updateAttack(deltaSeconds);
     if (!this.attacking) {

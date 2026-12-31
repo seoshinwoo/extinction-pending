@@ -42,6 +42,7 @@ interface MeteorShelterRegion {
   x: number;
   z: number;
   yaw: number;
+  rectangular?: boolean;
   roofHalfWidth: number;
   roofHalfDepth: number;
   safeHalfWidth: number;
@@ -83,21 +84,37 @@ export class Terrain implements TerrainSurface {
   }
 
   static create(scene: Scene, shadows?: ShadowGenerator): Terrain {
-    const material = createTerrainMaterial(scene);
-    const chunks: GroundMesh[] = [];
-
-    for (let zIndex = 0; zIndex < CHUNKS_PER_AXIS; zIndex += 1) {
-      for (let xIndex = 0; xIndex < CHUNKS_PER_AXIS; xIndex += 1) {
-        chunks.push(createTerrainChunk(scene, material, xIndex, zIndex));
-      }
-    }
-
-    const terrain = new Terrain(chunks, new CollisionWorld());
+    const terrain = Terrain.createGround(
+      scene,
+      createTerrainMaterial(scene),
+      sampleTerrainHeight,
+      writeTerrainColor,
+    );
     const scenery = new Scenery(terrain);
     plantLandscape(scenery, terrain);
     createMeteorShelters(scenery, terrain);
     scenery.render(scene, shadows);
     return terrain;
+  }
+
+  static createGround(
+    scene: Scene,
+    material: StandardMaterial,
+    heightAt: typeof sampleTerrainHeight,
+    colorAt: typeof writeTerrainColor,
+    finishChunk?: (ground: GroundMesh) => void,
+  ): Terrain {
+    const chunks: GroundMesh[] = [];
+
+    for (let zIndex = 0; zIndex < CHUNKS_PER_AXIS; zIndex += 1) {
+      for (let xIndex = 0; xIndex < CHUNKS_PER_AXIS; xIndex += 1) {
+        const chunk = createTerrainChunk(scene, material, xIndex, zIndex, heightAt, colorAt);
+        finishChunk?.(chunk);
+        chunks.push(chunk);
+      }
+    }
+
+    return new Terrain(chunks, new CollisionWorld());
   }
 
   addCollisionObstacle(obstacle: CollisionObstacle): number {
@@ -134,7 +151,7 @@ export class Terrain implements TerrainSurface {
   getMeteorImpactHeightAt(x: number, z: number): number {
     let impactHeight = this.getHeightAt(x, z);
     for (const shelter of this.meteorShelters) {
-      if (isInsideShelterEllipse(x, z, shelter, false)) {
+      if (isInsideShelter(x, z, shelter, false)) {
         impactHeight = Math.max(impactHeight, shelter.roofHeight);
       }
     }
@@ -142,7 +159,7 @@ export class Terrain implements TerrainSurface {
   }
 
   isUnderMeteorShelter(x: number, z: number): boolean {
-    return this.meteorShelters.some((shelter) => isInsideShelterEllipse(x, z, shelter, true));
+    return this.meteorShelters.some((shelter) => isInsideShelter(x, z, shelter, true));
   }
 
   addMeteorShelter(shelter: MeteorShelterRegion): void {
@@ -180,6 +197,8 @@ function createTerrainChunk(
   material: StandardMaterial,
   xIndex: number,
   zIndex: number,
+  heightAt: typeof sampleTerrainHeight,
+  colorAt: typeof writeTerrainColor,
 ): GroundMesh {
   const centerX = VISUAL_MIN_X + CHUNK_SIZE * (xIndex + 0.5);
   const centerZ = VISUAL_MIN_Z + CHUNK_SIZE * (zIndex + 0.5);
@@ -210,13 +229,13 @@ function createTerrainChunk(
     const colorOffset = vertex * 4;
     const worldX = positions[positionOffset] + centerX;
     const worldZ = positions[positionOffset + 2] + centerZ;
-    const height = sampleTerrainHeight(worldX, worldZ);
+    const height = heightAt(worldX, worldZ);
     positions[positionOffset + 1] = height;
 
-    const left = sampleTerrainHeight(worldX - normalStep, worldZ);
-    const right = sampleTerrainHeight(worldX + normalStep, worldZ);
-    const back = sampleTerrainHeight(worldX, worldZ - normalStep);
-    const front = sampleTerrainHeight(worldX, worldZ + normalStep);
+    const left = heightAt(worldX - normalStep, worldZ);
+    const right = heightAt(worldX + normalStep, worldZ);
+    const back = heightAt(worldX, worldZ - normalStep);
+    const front = heightAt(worldX, worldZ + normalStep);
     const normalX = left - right;
     const normalY = normalStep * 2;
     const normalZ = back - front;
@@ -225,7 +244,7 @@ function createTerrainChunk(
     normals[positionOffset + 1] = normalY * inverseLength;
     normals[positionOffset + 2] = normalZ * inverseLength;
 
-    writeTerrainColor(colors, colorOffset, worldX, worldZ, height, normals[positionOffset + 1]);
+    colorAt(colors, colorOffset, worldX, worldZ, height, normals[positionOffset + 1]);
   }
 
   ground.setVerticesData(VertexBuffer.PositionKind, positions);
@@ -364,7 +383,7 @@ function createMeteorShelters(scenery: Scenery, terrain: Terrain): void {
   }
 }
 
-function isInsideShelterEllipse(
+function isInsideShelter(
   x: number,
   z: number,
   shelter: MeteorShelterRegion,
@@ -376,6 +395,9 @@ function isInsideShelterEllipse(
   const forwardOffset = deltaX * Math.sin(shelter.yaw) + deltaZ * Math.cos(shelter.yaw);
   const halfWidth = safeInteriorOnly ? shelter.safeHalfWidth : shelter.roofHalfWidth;
   const halfDepth = safeInteriorOnly ? shelter.safeHalfDepth : shelter.roofHalfDepth;
+  if (shelter.rectangular) {
+    return Math.abs(rightOffset) <= halfWidth && Math.abs(forwardOffset) <= halfDepth;
+  }
   return (
     (rightOffset * rightOffset) / (halfWidth * halfWidth) +
       (forwardOffset * forwardOffset) / (halfDepth * halfDepth) <=

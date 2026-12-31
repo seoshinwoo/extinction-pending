@@ -1,3 +1,5 @@
+import type { MapId } from "./MapLayout";
+
 export type GameSound =
   | "alienDash"
   | "alienDie"
@@ -122,7 +124,7 @@ class GameAudio {
     "none",
   );
   private masterVolume = 1;
-  private ambientRequested = false;
+  private ambientMap?: MapId;
   private unlocked = false;
   private paused = false;
 
@@ -135,15 +137,15 @@ class GameAudio {
     window.addEventListener("keydown", unlock);
   }
 
-  startAmbient(): void {
+  startAmbient(map: MapId = "volcano"): void {
     // Called directly by the Game Start button, including keyboard activation.
     this.unlocked = true;
-    this.ambientRequested = true;
+    this.ambientMap = map;
     this.playRequestedAudio();
   }
 
   stopSession(): void {
-    this.ambientRequested = false;
+    this.ambientMap = undefined;
     this.backgroundMusic.pause();
     this.volcanoAmbience.pause();
     this.backgroundMusic.currentTime = 0;
@@ -310,9 +312,11 @@ class GameAudio {
     if (this.paused || !this.unlocked) {
       return;
     }
-    if (this.ambientRequested) {
+    if (this.ambientMap) {
       void this.backgroundMusic.play().catch(() => undefined);
-      void this.volcanoAmbience.play().catch(() => undefined);
+      if (this.ambientMap === "volcano") {
+        void this.volcanoAmbience.play().catch(() => undefined);
+      }
     }
     for (const loop of this.loops) {
       this.refreshLoop(loop);

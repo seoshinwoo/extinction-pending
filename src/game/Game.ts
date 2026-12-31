@@ -7,7 +7,7 @@ import { trexFiles, type Appearance } from "./Appearance";
 import { Input } from "./Input";
 import { gameAudio } from "./GameAudio";
 import { PLAYABLE_BOUNDS } from "./MapLayout";
-import type { MapBounds } from "./MapLayout";
+import type { MapBounds, MapId } from "./MapLayout";
 import { MammothHerd } from "./MammothHerd";
 import { MeteorSystem } from "./MeteorSystem";
 import { Player } from "./Player";
@@ -56,18 +56,27 @@ export class Game {
     this.testMapVolcano = document.querySelector(".test-map__volcano")!;
   }
 
-  async start(custom?: { appearance: Appearance; catalog: SkinCatalog }): Promise<void> {
-    const world = await createWorld(this.scene);
+  async start(
+    custom?: { appearance: Appearance; catalog: SkinCatalog },
+    map: MapId = "volcano",
+  ): Promise<void> {
+    const world = await createWorld(this.scene, map);
     this.camera = world.camera;
-    this.player = await Player.create(this.scene, world.terrain, world.shadows);
-    this.updatePlayerStatus(this.player);
-    this.configureTestMap(
-      world.terrain.playableBounds,
-      world.volcano.footprintRadius,
+    const player = await Player.create(
+      this.scene, world.terrain, world.shadows,
+      world.map === "ice-age" ? world.traversal : undefined,
     );
-    this.updateTestMapPlayer(this.player);
-    world.camera.setTarget(this.player.cameraTarget, false, false, true);
-    this.player.mesh
+    this.player = player;
+    this.updatePlayerStatus(player);
+    this.testMapVolcano.hidden = world.map === "ice-age";
+    if (world.map === "ice-age") {
+      this.testMapSurface.prepend(world.minimap);
+    } else {
+      this.configureTestMap(world.terrain.playableBounds, world.volcano.footprintRadius);
+    }
+    this.updateTestMapPlayer(player);
+    world.camera.setTarget(player.cameraTarget, false, false, true);
+    player.mesh
       .getChildMeshes()
       .forEach((mesh) => world.shadows.addShadowCaster(mesh));
     if (custom) {
@@ -81,17 +90,19 @@ export class Game {
         if (result.status === "rejected") console.warn("Could not load player appearance.", result.reason);
       }
     }
-    this.mammothHerd = await MammothHerd.create(
-      this.scene,
-      world.terrain,
-      world.shadows,
-      world.volcano.footprintRadius,
-    );
-    this.meteorSystem = await MeteorSystem.create(
-      this.scene,
-      world.shadows,
-      world.terrain,
-    );
+    if (world.map === "volcano") {
+      this.mammothHerd = await MammothHerd.create(
+        this.scene,
+        world.terrain,
+        world.shadows,
+        world.volcano.footprintRadius,
+      );
+      this.meteorSystem = await MeteorSystem.create(
+        this.scene,
+        world.shadows,
+        world.terrain,
+      );
+    }
 
     this.testMapSurface.disabled = false;
     this.testMapSurface.addEventListener("click", this.teleportFromTestMap);
@@ -103,41 +114,36 @@ export class Game {
       if (this.paused) {
         return;
       }
-      const deltaSeconds = this.engine.getDeltaTime() / 1000;
+      const elapsed = this.engine.getDeltaTime() / 1000;
+      const deltaSeconds = world.map === "ice-age" ? Math.min(elapsed, 0.1) : elapsed;
       if (this.gameState === "playing") {
-        if (this.player) {
-          gameAudio.updateListener(this.player.mesh.position);
-          this.meteorSystem?.update(deltaSeconds, this.player.mesh.position);
-        }
-        const playerAttack = this.player?.update(
+        gameAudio.updateListener(player.mesh.position);
+        this.meteorSystem?.update(deltaSeconds, player.mesh.position);
+        const playerAttack = player.update(
           this.input.getMovementDirection(world.camera.alpha),
           this.input.isSprinting(),
           this.input.consumeAttackPressed(),
           deltaSeconds,
         );
-        if (this.player) {
-          this.mammothHerd?.update(deltaSeconds, this.player);
-          world.alien.update(deltaSeconds, this.player);
-          world.volcano.update(deltaSeconds, this.player.mesh.position);
-        }
-        if (playerAttack) {
-          this.mammothHerd?.receiveAttack(playerAttack);
-          world.alien.receiveAttack(playerAttack);
-        }
-        if (this.player) {
-          this.updateTestMapPlayer(this.player);
-          this.updatePlayerStatus(this.player);
-          this.player.setHazardContacts(
-            world.volcano.getHazardContacts(
-              this.player.hazardCollisionSpheres,
-            ),
-          );
-          if (world.ufo.containsEscapePoint(this.player.mesh.position)) {
+        if (world.map === "ice-age") {
+          world.icefall.update(deltaSeconds, player);
+        } else {
+          this.mammothHerd?.update(deltaSeconds, player);
+          world.alien.update(deltaSeconds, player);
+          world.volcano.update(deltaSeconds, player.mesh.position);
+          if (playerAttack) {
+            this.mammothHerd?.receiveAttack(playerAttack);
+            world.alien.receiveAttack(playerAttack);
+          }
+          player.setHazardContacts(world.volcano.getHazardContacts(player.hazardCollisionSpheres));
+          if (world.ufo.containsEscapePoint(player.mesh.position)) {
             this.completeGame(world.camera);
           }
         }
+        this.updateTestMapPlayer(player);
+        this.updatePlayerStatus(player);
       }
-      world.ufo.update(deltaSeconds);
+      if (world.map === "volcano") world.ufo.update(deltaSeconds);
       this.scene.render();
     });
   }
@@ -167,6 +173,7 @@ export class Game {
   }
 
   dispose(): void {
+    this.testMapSurface.querySelector("canvas")?.remove();
     this.testMapSurface.removeEventListener("click", this.teleportFromTestMap);
     window.removeEventListener("resize", this.resize);
     this.input.dispose();

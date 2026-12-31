@@ -34,7 +34,7 @@ const LOW = new Set<Species>(["fern", "berry", "bush", "grass", "flowers", "grav
 
 // Reuse GPU buffers as the camera moves. Each model draws in a single call,
 // including the coloured trunk, branches and leaves of all nearby trees.
-class Batch {
+export class Batch {
   private readonly mesh: Mesh;
   private data = new Float32Array(0);
   private count = 0;
@@ -47,7 +47,7 @@ class Batch {
     mesh.freezeWorldMatrix();
   }
 
-  add(p: Prop, scale: number): void {
+  add(p: Omit<Prop, "kind">, scale: number): void {
     const offset = this.count * 16;
     if (offset === this.data.length) {
       const next = new Float32Array(Math.max(256, offset * 2));
