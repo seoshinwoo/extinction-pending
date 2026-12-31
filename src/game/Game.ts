@@ -56,7 +56,7 @@ export class Game {
   async start(): Promise<void> {
     const world = await createWorld(this.scene);
     this.camera = world.camera;
-    this.player = await Player.create(this.scene, world.terrain);
+    this.player = await Player.create(this.scene, world.terrain, world.shadows);
     this.updatePlayerStatus(this.player);
     this.configureTestMap(
       world.terrain.playableBounds,

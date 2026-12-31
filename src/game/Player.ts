@@ -1,4 +1,5 @@
 import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
+import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { Scene } from "@babylonjs/core/scene";
@@ -7,6 +8,7 @@ import "@babylonjs/loaders/glTF";
 import { HitFlash } from "./Combat";
 import type { MeleeAttack } from "./Combat";
 import { CollisionRig } from "./CollisionRig";
+import { PlayerHat } from "./PlayerHat";
 import { gameAudio } from "./GameAudio";
 import type { SpatialSoundLoop } from "./GameAudio";
 import type {
@@ -58,6 +60,7 @@ export class Player {
 
   readonly mesh: TransformNode;
   readonly cameraTarget: TransformNode;
+  readonly hat: PlayerHat;
   private readonly attackOrigin: TransformNode;
   private readonly animations: readonly AnimationGroup[];
   private readonly terrain: TerrainSurface;
@@ -81,6 +84,7 @@ export class Player {
     terrain: TerrainSurface,
     collisionRig: CollisionRig,
     hitFlash: HitFlash,
+    hat: PlayerHat,
   ) {
     this.mesh = mesh;
     this.cameraTarget = cameraTarget;
@@ -89,12 +93,17 @@ export class Player {
     this.terrain = terrain;
     this.collisionRig = collisionRig;
     this.hitFlash = hitFlash;
+    this.hat = hat;
     this.walkSound = gameAudio.createSpatialLoop("dinoWalk");
     this.walkSound.setPosition(mesh.position);
     mesh.onDisposeObservable.addOnce(() => this.walkSound.dispose());
   }
 
-  static async create(scene: Scene, terrain: TerrainSurface): Promise<Player> {
+  static async create(
+    scene: Scene,
+    terrain: TerrainSurface,
+    shadows: ShadowGenerator,
+  ): Promise<Player> {
     const result = await ImportMeshAsync(
       `${import.meta.env.BASE_URL}models/Trex_bighead.glb`,
       scene,
@@ -120,6 +129,7 @@ export class Player {
       terrain,
       new CollisionRig(result.transformNodes, PLAYER_COLLISION_SEGMENTS),
       new HitFlash(result.meshes),
+      new PlayerHat(result.skeletons[0], playerRoot, shadows),
     );
 
     player.mesh.position = new Vector3(
