@@ -4,10 +4,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import type { Scene } from "@babylonjs/core/scene";
-import { gameAudio } from "../GameAudio";
-import { createWarningGround, fitWarning } from "../GroundWarning";
-import type { Player } from "../Player";
-import type { TerrainSurface } from "../Terrain";
+import { gameAudio } from "../../GameAudio";
+import { createWarningGround, fitWarning } from "../../GroundWarning";
+import type { Player } from "../../Player";
+import type { TerrainSurface } from "../../Terrain";
 
 const WARNING = 2.5;
 const BURN = 1.1;

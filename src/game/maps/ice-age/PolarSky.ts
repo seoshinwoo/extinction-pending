@@ -4,8 +4,8 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRandom } from "../MapLayout";
-import type { TerrainSurface } from "../Terrain";
+import { createRandom } from "../../MapLayout";
+import type { TerrainSurface } from "../../Terrain";
 
 export function createPolarSky(scene: Scene, camera: ArcRotateCamera, terrain: TerrainSurface): void {
   const sky = MeshBuilder.CreateSphere("polar-sky", {

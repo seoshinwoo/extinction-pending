@@ -1,4 +1,4 @@
-import { Facets } from "../SceneryModels";
+import { Facets } from "../../SceneryModels";
 
 type Point = [number, number, number];
 const TAU = Math.PI * 2;

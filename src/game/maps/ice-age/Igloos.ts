@@ -6,8 +6,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRandom, smoothstep } from "../MapLayout";
-import type { Terrain } from "../Terrain";
+import { createRandom, smoothstep } from "../../MapLayout";
+import type { Terrain } from "../../Terrain";
 
 interface Site {
   x: number;

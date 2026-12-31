@@ -5,9 +5,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import { HotRockFactory, ImpactBursts, orientTrail, type HotRock } from "./HotRock";
-import { extractWorldCollisionSurface } from "./MeshCollisionSurface";
-import { TERRAIN_GRID_STEP, type TerrainSurface } from "./Terrain";
-import { gameAudio } from "./GameAudio";
+import { extractWorldCollisionSurface } from "../../MeshCollisionSurface";
+import { TERRAIN_GRID_STEP, type TerrainSurface } from "../../Terrain";
+import { gameAudio } from "../../GameAudio";
 
 // Match the world-wide density of the original map at its reduced area.
 const WORLD_METEOR_COUNT = 68;

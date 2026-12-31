@@ -4,14 +4,14 @@ import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGener
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { HitFlash, isMeleeAttackHit } from "./Combat";
-import type { MeleeAttack } from "./Combat";
-import { CollisionRig } from "./CollisionRig";
-import type { CollisionRigSegment } from "./CollisionRig";
-import { gameAudio } from "./GameAudio";
-import type { SpatialSoundLoop } from "./GameAudio";
-import type { Player } from "./Player";
-import type { TerrainSurface } from "./Terrain";
+import { HitFlash, isMeleeAttackHit } from "../../Combat";
+import type { MeleeAttack } from "../../Combat";
+import { CollisionRig } from "../../CollisionRig";
+import type { CollisionRigSegment } from "../../CollisionRig";
+import { gameAudio } from "../../GameAudio";
+import type { SpatialSoundLoop } from "../../GameAudio";
+import type { Player } from "../../Player";
+import type { TerrainSurface } from "../../Terrain";
 
 const MAMMOTH_COLLISION_SEGMENTS = [
   { start: "Tail", end: "Body", radius: 17, samples: 3 },

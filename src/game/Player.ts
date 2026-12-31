@@ -16,7 +16,6 @@ import type {
   CollisionRigSphere,
 } from "./CollisionRig";
 import type { HazardContact, HazardKind } from "./HazardWorld";
-import { PLAYER_START_POSITION } from "./Terrain";
 import type { TerrainSurface } from "./Terrain";
 
 const PLAYER_SCALE = 1.2;
@@ -113,6 +112,7 @@ export class Player {
     terrain: TerrainSurface,
     shadows: ShadowGenerator,
     traversal?: PlayerTraversal,
+    spawn?: PlayerTraversal["start"],
   ): Promise<Player> {
     const result = await ImportMeshAsync(
       `${import.meta.env.BASE_URL}models/Trex_bighead.glb`,
@@ -143,9 +143,14 @@ export class Player {
       traversal,
     );
 
-    const { x, z } = traversal?.start ?? PLAYER_START_POSITION;
+    const bounds = terrain.playableBounds;
+    const { x, z, yaw } = traversal?.start ?? spawn ?? {
+      x: (bounds.minX + bounds.maxX) / 2,
+      z: (bounds.minZ + bounds.maxZ) / 2,
+      yaw: 0,
+    };
     player.mesh.position.set(x, terrain.getHeightAt(x, z), z);
-    player.mesh.rotation.y = traversal?.start.yaw ?? 0;
+    player.mesh.rotation.y = yaw;
     player.play("TRex_Idle");
 
     return player;

@@ -1,28 +1,19 @@
-import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRandom } from "../MapLayout";
-import { createReliefMap } from "../ReliefMap";
-import { Terrain } from "../Terrain";
-import { followRidges, TerrainTraversal } from "../TerrainTraversal";
+import type { MapContext, MapWorld } from "../../MapDefinition";
+import { createRandom } from "../../MapLayout";
+import { createReliefMap } from "../../ReliefMap";
+import { Terrain } from "../../Terrain";
+import { followRidges, TerrainTraversal } from "../../TerrainTraversal";
 import { CAVES, DESERT_START, desertHeight, sandColor } from "./DesertLayout";
 import { createDesertScenery } from "./DesertScenery";
 import { createSkyAndWater } from "./SkyAndWater";
 import { createCaves } from "./SandCaves";
 import { Sunbeams } from "./Sunbeams";
 
-export function createDesert(
-  scene: Scene,
-  camera: ArcRotateCamera,
-  ambient: HemisphericLight,
-  sunlight: DirectionalLight,
-  shadows: ShadowGenerator,
-) {
+export function createDesert({ scene, camera, ambient, sunlight, shadows }: MapContext): MapWorld {
   scene.fogColor.set(1, 0.81, 0.59);
   scene.fogStart = 330;
   scene.fogEnd = 4600;
@@ -39,10 +30,14 @@ export function createDesert(
   createSkyAndWater(scene, camera, terrain);
   createCaves(scene, camera, terrain, shadows);
   createDesertScenery(scene, terrain, shadows);
+  const hazard = new Sunbeams(scene, camera, terrain);
   return {
     terrain,
+    maxDeltaSeconds: 0.1,
     traversal: new TerrainTraversal(terrain, { ...DESERT_START, yaw: 1.1 }),
-    hazard: new Sunbeams(scene, camera, terrain),
+    update(dt, player) {
+      hazard.update(dt, player);
+    },
     minimap: desertMap(terrain),
   };
 }

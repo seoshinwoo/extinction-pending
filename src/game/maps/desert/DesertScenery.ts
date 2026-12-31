@@ -1,8 +1,8 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRandom, fractalNoise } from "../MapLayout";
-import { renderScatteredProps, type SceneryProp } from "../Scenery";
-import type { TerrainSurface } from "../Terrain";
+import { createRandom, fractalNoise } from "../../MapLayout";
+import { renderScatteredProps, type SceneryProp } from "../../Scenery";
+import type { TerrainSurface } from "../../Terrain";
 import { CAVES, DESERT_START, FIRST_FOSSIL, OASIS, shoreDistance } from "./DesertLayout";
 import { desertModel, type DesertKind, RIB_COUNT, RIB_SPACING, ribSize, shapes } from "./DesertModels";
 

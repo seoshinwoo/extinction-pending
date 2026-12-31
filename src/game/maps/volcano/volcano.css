@@ -1,0 +1,11 @@
+.test-map__volcano {
+  position: absolute;
+  z-index: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgb(255 170 80 / 85%);
+  background: radial-gradient(circle, #e44d28 0 22%, #733722 24% 62%, #382c28 64%);
+  box-shadow: 0 0 calc(8 * var(--hud-unit)) rgb(255 74 24 / 52%);
+  opacity: 0.88;
+}

@@ -1,29 +1,20 @@
-import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRandom } from "../MapLayout";
-import { createReliefMap } from "../ReliefMap";
-import { Facets } from "../SceneryModels";
-import { Terrain } from "../Terrain";
+import type { MapContext, MapWorld } from "../../MapDefinition";
+import { createRandom } from "../../MapLayout";
+import { createReliefMap } from "../../ReliefMap";
+import { Facets } from "../../SceneryModels";
+import { Terrain } from "../../Terrain";
 import { createIgloos } from "./Igloos";
 import { iceHeight, ICE_START, IGLOOS, RIFTS, riftAxis, writeIceColor } from "./IceLayout";
 import { createPolarScenery } from "./PolarScenery";
 import { Icefall } from "./Icefall";
-import { followRidges, TerrainTraversal } from "../TerrainTraversal";
+import { followRidges, TerrainTraversal } from "../../TerrainTraversal";
 import { createPolarSky } from "./PolarSky";
 
-export function createIceAge(
-  scene: Scene,
-  camera: ArcRotateCamera,
-  ambient: HemisphericLight,
-  sunlight: DirectionalLight,
-  shadows: ShadowGenerator,
-) {
+export function createIceAge({ scene, camera, ambient, sunlight, shadows }: MapContext): MapWorld {
   scene.fogColor.set(0.64, 0.83, 0.95);
   scene.fogStart = 290;
   scene.fogEnd = 4200;
@@ -45,10 +36,14 @@ export function createIceAge(
   createPolarScenery(scene, terrain, shadows);
   createIgloos(scene, terrain, shadows, IGLOOS);
   markRamps(scene, terrain, snow);
+  const hazard = new Icefall(scene, terrain, shadows);
   return {
     terrain,
+    maxDeltaSeconds: 0.1,
     traversal: new TerrainTraversal(terrain, { ...ICE_START, yaw: ICE_START.yaw + 1.25 }),
-    hazard: new Icefall(scene, terrain, shadows),
+    update(dt, player) {
+      hazard.update(dt, player);
+    },
     minimap: iceMap(terrain),
   };
 }

@@ -4,7 +4,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import type { Scene } from "@babylonjs/core/scene";
-import type { TerrainSurface } from "../Terrain";
+import type { TerrainSurface } from "../../Terrain";
 import { OASIS } from "./DesertLayout";
 
 export function createSkyAndWater(scene: Scene, camera: ArcRotateCamera, terrain: TerrainSurface): void {

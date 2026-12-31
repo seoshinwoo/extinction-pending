@@ -1,15 +1,15 @@
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { createRandom } from "./MapLayout";
+import { createRandom } from "../../MapLayout";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
-import type { HazardWorld } from "./HazardWorld";
-import { extractWorldCollisionSurface } from "./MeshCollisionSurface";
-import { TERRAIN_GRID_STEP, type TerrainSurface } from "./Terrain";
+import type { HazardWorld } from "../../HazardWorld";
+import { extractWorldCollisionSurface } from "../../MeshCollisionSurface";
+import { TERRAIN_GRID_STEP, type TerrainSurface } from "../../Terrain";
 
 // Triangle IDs in volcano.glb. The apron (481–487) is a horizontal sheet,
 // independent of the actual terrain. Replace it before building colliders.

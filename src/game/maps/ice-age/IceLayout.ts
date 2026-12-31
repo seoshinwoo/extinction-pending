@@ -1,4 +1,4 @@
-import { fractalNoise, mix, PLAYABLE_BOUNDS, smoothstep } from "../MapLayout";
+import { fractalNoise, mix, PLAYABLE_BOUNDS, smoothstep } from "../../MapLayout";
 
 export const ICE_START = { x: 1880, z: 860, yaw: 0.22 };
 

@@ -15,11 +15,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
-import { HazardWorld } from "./HazardWorld";
-import type { HazardContact, HazardProbeSphere } from "./HazardWorld";
-import { extractWorldCollisionSurface } from "./MeshCollisionSurface";
-import { VOLCANO_POSITION } from "./Terrain";
-import type { TerrainSurface } from "./Terrain";
+import { HazardWorld } from "../../HazardWorld";
+import type { HazardContact, HazardProbeSphere } from "../../HazardWorld";
+import { extractWorldCollisionSurface } from "../../MeshCollisionSurface";
+import { VOLCANO_POSITION } from "./VolcanoLayout";
+import type { TerrainSurface } from "../../Terrain";
 
 const VOLCANO_SCALE = 1_000;
 const VOLCANO_ROTATION = -2.1;

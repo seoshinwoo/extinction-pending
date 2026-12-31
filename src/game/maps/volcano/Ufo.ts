@@ -10,9 +10,9 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
-import { extractWorldCollisionSurface } from "./MeshCollisionSurface";
-import type { TerrainSurface } from "./Terrain";
-import { UFO_POSITION } from "./MapLayout";
+import { extractWorldCollisionSurface } from "../../MeshCollisionSurface";
+import type { TerrainSurface } from "../../Terrain";
+import { UFO_POSITION } from "./VolcanoLayout";
 
 const UNUSED_UFO_MESHES = new Set(["Cube"]);
 const BEAM_TOP_HEIGHT = 78;

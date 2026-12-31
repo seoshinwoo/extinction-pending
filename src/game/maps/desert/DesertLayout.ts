@@ -1,4 +1,4 @@
-import { fractalNoise, mix, PLAYABLE_BOUNDS, smoothstep } from "../MapLayout";
+import { fractalNoise, mix, PLAYABLE_BOUNDS, smoothstep } from "../../MapLayout";
 
 export const OASIS = {
   x: (PLAYABLE_BOUNDS.minX + PLAYABLE_BOUNDS.maxX) / 2,

@@ -3,16 +3,12 @@ import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGener
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
-import type { MeleeAttack } from "./Combat";
+import type { MeleeAttack } from "../../Combat";
 import { Mammoth } from "./Mammoth";
 import type { MammothAllowedPosition } from "./Mammoth";
-import type { Player } from "./Player";
-import {
-  PLAYER_START_POSITION,
-  VOLCANO_POSITION,
-} from "./Terrain";
-import type { TerrainSurface } from "./Terrain";
-import { MAMMOTH_SPAWN_POINTS } from "./MapLayout";
+import type { Player } from "../../Player";
+import type { TerrainSurface } from "../../Terrain";
+import { MAMMOTH_SPAWN_POINTS, PLAYER_START_POSITION, VOLCANO_POSITION } from "./VolcanoLayout";
 
 /** Owns all ten roaming actors created from one shared model load. */
 export class MammothHerd {

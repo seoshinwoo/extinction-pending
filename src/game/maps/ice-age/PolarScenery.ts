@@ -1,9 +1,9 @@
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { Scene } from "@babylonjs/core/scene";
-import { createRandom, fractalNoise, smoothstep } from "../MapLayout";
-import { renderScatteredProps, type SceneryProp } from "../Scenery";
-import { Facets } from "../SceneryModels";
-import type { TerrainSurface } from "../Terrain";
+import { createRandom, fractalNoise, smoothstep } from "../../MapLayout";
+import { renderScatteredProps, type SceneryProp } from "../../Scenery";
+import { Facets } from "../../SceneryModels";
+import type { TerrainSurface } from "../../Terrain";
 import { ICE_START, isClearZone } from "./IceLayout";
 
 type Point = [number, number, number];

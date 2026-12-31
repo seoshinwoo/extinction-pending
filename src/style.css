@@ -52,8 +52,8 @@ body {
   place-items: center;
   color: #fff3df;
   background:
-    radial-gradient(ellipse at center, transparent 35%, rgb(5 10 16 / 36%)),
-    url("./assets/title-splash.webp") center / cover no-repeat,
+    radial-gradient(ellipse at center, transparent 35%, var(--map-background-shade, rgb(5 10 16 / 36%))),
+    var(--map-artwork, none) center / cover no-repeat,
     #0a151c;
   font-family: system-ui, sans-serif;
 }
@@ -87,7 +87,7 @@ body {
 .game-title span {
   display: block;
   margin-top: 0.07em;
-  color: #ffaf61;
+  color: var(--map-title, #ffaf61);
   letter-spacing: 0.14em;
   padding-left: 0.115em;
 }
@@ -107,12 +107,14 @@ body {
 
 .map-picker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
   gap: inherit;
   margin: 0;
   border: 0;
-  padding: 0;
+  padding: 3px;
   min-width: 0;
+  max-height: min(32vh, 210px);
+  overflow: auto;
 }
 
 .map-card {
@@ -125,30 +127,17 @@ body {
   border-radius: 5px;
   background:
     linear-gradient(20deg, #06121df2, #09152266 41%, transparent 74%),
-    var(--landscape) 97% 63% / 225% auto;
+    var(--landscape) 97% 63% / 225% auto,
+    #152128;
   font: 750 16px/1.1 system-ui, sans-serif;
   letter-spacing: .02em;
   text-shadow: 0 1px 4px #000;
   box-shadow: 0 4px 12px #0005;
 }
 
-.map-card--volcano {
-  --landscape: url("./assets/title-splash.webp");
-}
-
-.map-card--ice {
-  --landscape: url("./assets/ice-age.webp");
-  --accent: #81edff;
-}
-
-.map-card--desert {
-  --landscape: url("./assets/desert.webp");
-  --accent: #ffde78;
-}
-
 .map-card span {
   padding: 9px 8px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .map-card input {
@@ -189,44 +178,14 @@ body {
   background: var(--accent);
 }
 
-.front-screen:has(.map-card--ice input:checked) {
-  background-image:
-    radial-gradient(ellipse at center, transparent 35%, rgb(5 10 16 / 36%)),
-    url("./assets/ice-age.webp");
+#game-start {
+  color: var(--map-button-text, #29180f);
+  border-color: var(--map-button-border, #ffd3a0);
+  background: var(--map-button-background, linear-gradient(#ffc183, #ee9654));
 }
 
-.front-screen:has(.map-card--ice input:checked) .game-title span {
-  color: #8eeaff;
-}
-
-.front-screen:has(.map-card--ice input:checked) #game-start {
-  color: #082539;
-  border-color: #c3faff;
-  background: linear-gradient(#a3f3ff, #53bce9);
-}
-
-.front-screen:has(.map-card--ice input:checked) #game-start:hover {
-  background: #c3faff;
-}
-
-.front-screen:has(.map-card--desert input:checked) {
-  background-image:
-    radial-gradient(ellipse at center, transparent 35%, rgb(55 22 6 / 38%)),
-    url("./assets/desert.webp");
-}
-
-.front-screen:has(.map-card--desert input:checked) .game-title span {
-  color: #ffde78;
-}
-
-.front-screen:has(.map-card--desert input:checked) #game-start {
-  color: #40220e;
-  border-color: #fff0ad;
-  background: linear-gradient(#ffe784, #f4ac38);
-}
-
-.front-screen:has(.map-card--desert input:checked) #game-start:hover {
-  background: #ffe794;
+#game-start:hover:not(:disabled) {
+  background: var(--map-button-hover, #ffd09a);
 }
 
 #home-preview {
@@ -487,14 +446,15 @@ body {
 }
 
 @media (orientation: portrait) {
-  .front-screen:has(:is(.map-card--ice, .map-card--desert) input:checked) {
+  .front-screen {
+    background-image:
+      radial-gradient(ellipse at center, transparent 35%, var(--map-background-shade, rgb(5 10 16 / 36%))),
+      var(--map-portrait, none);
     background-position: center, 69% center;
   }
 
-  .front-screen {
-    background-image:
-      radial-gradient(ellipse at center, transparent 35%, rgb(5 10 16 / 36%)),
-      url("./assets/title-splash-portrait.webp");
+  .front-screen--portrait-art {
+    background-position: center;
   }
 }
 
@@ -691,7 +651,6 @@ body[data-game-state="playing"] .touch-controls[data-input-mode="touch"] {
   cursor: crosshair;
 }
 
-.test-map__volcano,
 .test-map__player {
   position: absolute;
   border-radius: 50%;
@@ -705,14 +664,6 @@ body[data-game-state="playing"] .touch-controls[data-input-mode="touch"] {
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-.test-map__volcano {
-  z-index: 1;
-  border: 1px solid rgb(255 170 80 / 85%);
-  background: radial-gradient(circle, #e44d28 0 22%, #733722 24% 62%, #382c28 64%);
-  box-shadow: 0 0 calc(8 * var(--hud-unit)) rgb(255 74 24 / 52%);
-  opacity: 0.88;
 }
 
 .test-map__player {

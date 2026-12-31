@@ -1,4 +1,4 @@
-import type { MapId } from "./MapLayout";
+import type { MapAmbience } from "./MapDefinition";
 
 export type GameSound =
   | "alienDash"
@@ -48,7 +48,6 @@ const SOUNDS: Record<GameSound, SoundDefinition> = {
 const MINIMUM_AUDIBLE_VOLUME = 0.008;
 const MAX_METEOR_IMPACT_VOICES = 3;
 const BACKGROUND_MUSIC_VOLUME = 0.26;
-const VOLCANO_AMBIENCE_VOLUME = 0.2;
 
 export class SpatialSoundLoop {
   readonly element: HTMLAudioElement;
@@ -118,13 +117,9 @@ class GameAudio {
     BACKGROUND_MUSIC_VOLUME,
     "none",
   );
-  private readonly volcanoAmbience = createLoopingAudio(
-    `${SOUND_BASE_URL}volcano_erupting.wav`,
-    VOLCANO_AMBIENCE_VOLUME,
-    "none",
-  );
+  private ambience?: { element: HTMLAudioElement; volume: number };
   private masterVolume = 1;
-  private ambientMap?: MapId;
+  private sessionActive = false;
   private unlocked = false;
   private paused = false;
 
@@ -137,19 +132,24 @@ class GameAudio {
     window.addEventListener("keydown", unlock);
   }
 
-  startAmbient(map: MapId = "volcano"): void {
+  startAmbient(ambience?: MapAmbience): void {
     // Called directly by the Game Start button, including keyboard activation.
     this.unlocked = true;
-    this.ambientMap = map;
+    this.sessionActive = true;
+    this.ambience?.element.pause();
+    this.ambience = ambience && {
+      element: createLoopingAudio(ambience.url, ambience.volume * this.masterVolume, "none"),
+      volume: ambience.volume,
+    };
     this.playRequestedAudio();
   }
 
   stopSession(): void {
-    this.ambientMap = undefined;
+    this.sessionActive = false;
     this.backgroundMusic.pause();
-    this.volcanoAmbience.pause();
+    this.ambience?.element.pause();
     this.backgroundMusic.currentTime = 0;
-    this.volcanoAmbience.currentTime = 0;
+    this.ambience = undefined;
     for (const [element, voice] of this.playingOneShots) {
       element.pause();
       voice.release();
@@ -168,7 +168,7 @@ class GameAudio {
     this.paused = paused;
     if (paused) {
       this.backgroundMusic.pause();
-      this.volcanoAmbience.pause();
+      this.ambience?.element.pause();
       for (const element of this.playingOneShots.keys()) {
         element.pause();
       }
@@ -188,8 +188,10 @@ class GameAudio {
     const muted = this.masterVolume === 0;
     this.backgroundMusic.volume = BACKGROUND_MUSIC_VOLUME * this.masterVolume;
     this.backgroundMusic.muted = muted;
-    this.volcanoAmbience.volume = VOLCANO_AMBIENCE_VOLUME * this.masterVolume;
-    this.volcanoAmbience.muted = muted;
+    if (this.ambience) {
+      this.ambience.element.volume = this.ambience.volume * this.masterVolume;
+      this.ambience.element.muted = muted;
+    }
     for (const [element, voice] of this.playingOneShots) {
       element.volume = voice.volume * this.masterVolume;
       element.muted = muted;
@@ -312,11 +314,9 @@ class GameAudio {
     if (this.paused || !this.unlocked) {
       return;
     }
-    if (this.ambientMap) {
+    if (this.sessionActive) {
       void this.backgroundMusic.play().catch(() => undefined);
-      if (this.ambientMap === "volcano") {
-        void this.volcanoAmbience.play().catch(() => undefined);
-      }
+      void this.ambience?.element.play().catch(() => undefined);
     }
     for (const loop of this.loops) {
       this.refreshLoop(loop);

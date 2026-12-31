@@ -1,7 +1,5 @@
 import {
   ashCover,
-  createRandom,
-  fractalNoise,
   MAMMOTH_SPAWN_POINTS,
   METEOR_SHELTER_CONFIGURATIONS,
   PLAYER_START_POSITION,
@@ -9,10 +7,11 @@ import {
   UFO_POSITION,
   VOLCANO_POSITION,
   woodland,
-} from "./MapLayout";
-import type { Scenery } from "./Scenery";
-import type { Species } from "./SceneryModels";
-import type { TerrainSurface } from "./Terrain";
+} from "./VolcanoLayout";
+import { createRandom, fractalNoise } from "../../MapLayout";
+import type { Scenery } from "./VolcanoScenery";
+import type { Species } from "../../SceneryModels";
+import type { TerrainSurface } from "../../Terrain";
 
 const TAU = 2 * Math.PI;
 const CLEARINGS = [

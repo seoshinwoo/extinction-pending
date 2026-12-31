@@ -1,6 +1,7 @@
 import "./style.css";
 import { createCustomMenu } from "./CustomMenu";
 import type { Game } from "./game/Game";
+import { maps } from "./game/MapCatalog";
 import { gameAudio } from "./game/GameAudio";
 
 function requireElement<T extends Element>(selector: string): T {
@@ -36,6 +37,54 @@ const pauseRestartButton = requireElement<HTMLButtonElement>("#pause-restart");
 const volumeKey = "extinction-pending.game-volume";
 const fullscreenKey = "extinction-pending.fullscreen";
 const customMenu = createCustomMenu();
+
+let selectedMap = maps[0];
+for (const map of maps) {
+  const card = document.createElement("label");
+  card.className = "map-card";
+  card.style.setProperty("--landscape", cssImage(map.artwork));
+  if (map.theme) card.style.setProperty("--accent", map.theme.accent);
+
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "map";
+  radio.value = map.id;
+  radio.defaultChecked = map === selectedMap;
+
+  const title = document.createElement("span");
+  title.textContent = map.title;
+  card.append(radio, title);
+  mapPicker.append(card);
+}
+mapPicker.addEventListener("change", updateMapSelection);
+window.addEventListener("pageshow", updateMapSelection);
+updateMapSelection();
+
+function cssImage(url: string): string {
+  return `url(${JSON.stringify(url)})`;
+}
+
+function updateMapSelection(): void {
+  const id = mapPicker.querySelector<HTMLInputElement>("input:checked")?.value;
+  selectedMap = maps.find(map => map.id === id) ?? maps[0];
+  const { artwork, portraitArtwork, theme, backgroundShade } = selectedMap;
+  frontScreen.style.setProperty("--map-artwork", cssImage(artwork));
+  frontScreen.style.setProperty("--map-portrait", cssImage(portraitArtwork ?? artwork));
+  frontScreen.classList.toggle("front-screen--portrait-art", Boolean(portraitArtwork));
+
+  const properties = {
+    "--map-background-shade": backgroundShade,
+    "--map-title": theme?.title,
+    "--map-button-text": theme?.buttonText,
+    "--map-button-border": theme?.buttonBorder,
+    "--map-button-background": theme?.buttonBackground,
+    "--map-button-hover": theme?.buttonHover,
+  };
+  for (const [name, value] of Object.entries(properties)) {
+    if (value) frontScreen.style.setProperty(name, value);
+    else frontScreen.style.removeProperty(name);
+  }
+}
 
 let game: Game | undefined;
 let loading = false;
@@ -264,8 +313,7 @@ async function startGame(): Promise<void> {
     return;
   }
   loading = true;
-  const selected = mapPicker.querySelector<HTMLInputElement>("input:checked")?.value;
-  const map = selected === "ice-age" || selected === "desert" ? selected : "volcano";
+  const map = selectedMap;
   mapPicker.disabled = true;
   startButton.disabled = true;
   customMenu.openButton.disabled = true;
@@ -273,12 +321,12 @@ async function startGame(): Promise<void> {
   startStatus.textContent = "Loading game…";
 
   try {
-    gameAudio.startAmbient(map);
+    gameAudio.startAmbient(map.ambience);
     void applyNativeFullscreen();
     const { Game } = await import("./game/Game");
     gameView.hidden = false;
     game = new Game(canvas);
-    await game.start(await customMenu.selection(), map);
+    await game.start(map, await customMenu.selection());
     frontScreen.hidden = true;
     gameView.inert = false;
     canvas.focus({ preventScroll: true });

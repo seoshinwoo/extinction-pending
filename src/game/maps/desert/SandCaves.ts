@@ -3,9 +3,9 @@ import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGener
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { createRandom, smoothstep } from "../MapLayout";
-import { Facets } from "../SceneryModels";
-import type { Terrain } from "../Terrain";
+import { createRandom, smoothstep } from "../../MapLayout";
+import { Facets } from "../../SceneryModels";
+import type { Terrain } from "../../Terrain";
 import type { Scene } from "@babylonjs/core/scene";
 import { CAVES } from "./DesertLayout";
 
