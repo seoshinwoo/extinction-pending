@@ -64,12 +64,12 @@ export class Game {
     this.camera = world.camera;
     const player = await Player.create(
       this.scene, world.terrain, world.shadows,
-      world.map === "ice-age" ? world.traversal : undefined,
+      world.map === "volcano" ? undefined : world.traversal,
     );
     this.player = player;
     this.updatePlayerStatus(player);
-    this.testMapVolcano.hidden = world.map === "ice-age";
-    if (world.map === "ice-age") {
+    this.testMapVolcano.hidden = world.map !== "volcano";
+    if (world.map !== "volcano") {
       this.testMapSurface.prepend(world.minimap);
     } else {
       this.configureTestMap(world.terrain.playableBounds, world.volcano.footprintRadius);
@@ -115,7 +115,7 @@ export class Game {
         return;
       }
       const elapsed = this.engine.getDeltaTime() / 1000;
-      const deltaSeconds = world.map === "ice-age" ? Math.min(elapsed, 0.1) : elapsed;
+      const deltaSeconds = world.map === "volcano" ? elapsed : Math.min(elapsed, 0.1);
       if (this.gameState === "playing") {
         gameAudio.updateListener(player.mesh.position);
         this.meteorSystem?.update(deltaSeconds, player.mesh.position);
@@ -125,8 +125,8 @@ export class Game {
           this.input.consumeAttackPressed(),
           deltaSeconds,
         );
-        if (world.map === "ice-age") {
-          world.icefall.update(deltaSeconds, player);
+        if (world.map !== "volcano") {
+          world.hazard.update(deltaSeconds, player);
         } else {
           this.mammothHerd?.update(deltaSeconds, player);
           world.alien.update(deltaSeconds, player);

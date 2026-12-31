@@ -1,16 +1,15 @@
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import { gameAudio } from "../GameAudio";
 import type { Player } from "../Player";
-import { TERRAIN_GRID_STEP, type TerrainSurface } from "../Terrain";
+import type { TerrainSurface } from "../Terrain";
+import { createWarningGround, fitWarning } from "../GroundWarning";
 
 const FALL_SECONDS = 3.2;
 const AIMED_COOLDOWN = 5.5;
@@ -36,18 +35,12 @@ export class Icefall {
     const ice = createIce(scene);
     const debris = createSpray(scene);
     const ring = createWarningMaterial(scene);
-    const subdivisions = 2 * Math.ceil(MAX_RADIUS / TERRAIN_GRID_STEP + 0.5);
-    const width = TERRAIN_GRID_STEP * subdivisions;
 
     // One occasional targeted fall, plus a staggered field of nearby impacts.
     for (let i = 0; i <= AMBIENT_COUNT; i++) {
       const body = i === 0 ? ice : ice.clone("falling-ice");
       const spray = i === 0 ? debris : debris.clone("ice-spray");
-      const warning = MeshBuilder.CreateGround("ice-warning", {
-        width, height: width, subdivisions, updatable: true,
-      }, scene);
-      warning.material = ring;
-      warning.isPickable = false;
+      const warning = createWarningGround(scene, ring, MAX_RADIUS);
       spray.metadata = warning.metadata = { age: 0 };
       spray.alwaysSelectAsActiveMesh = true;
       shadows.addShadowCaster(body);
@@ -126,27 +119,7 @@ export class Icefall {
     spray.setEnabled(true);
     drop.hitsRoof = landing.y > this.terrain.getHeightAt(landing.x, landing.z) + 1;
     warning.setEnabled(!drop.hitsRoof);
-    if (!drop.hitsRoof) this.fitWarning(drop);
-  }
-
-  // Snap to the ground's triangle grid. In radius units the ring boundary
-  // and vertical cutoff exactly match the damage test, even at a cliff.
-  private fitWarning({ warning, landing, radius }: Drop): void {
-    const step = TERRAIN_GRID_STEP;
-    const x0 = Math.round(landing.x / step) * step;
-    const z0 = Math.round(landing.z / step) * step;
-    warning.position.copyFrom(landing);
-    warning.scaling.setAll(radius);
-    const positions = warning.getVerticesData(VertexBuffer.PositionKind)!;
-    const side = Math.sqrt(positions.length / 3);
-    for (let i = 0; i < positions.length / 3; i++) {
-      const x = x0 + (i % side - (side - 1) / 2) * step;
-      const z = z0 + ((side - 1) / 2 - Math.floor(i / side)) * step;
-      positions[i * 3] = (x - landing.x) / radius;
-      positions[i * 3 + 1] = (this.terrain.getHeightAt(x, z) - landing.y) / radius;
-      positions[i * 3 + 2] = (z - landing.z) / radius;
-    }
-    warning.updateVerticesData(VertexBuffer.PositionKind, positions, true);
+    if (!drop.hitsRoof) fitWarning(warning, landing, drop.radius, this.terrain);
   }
 }
 

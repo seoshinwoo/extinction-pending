@@ -18,7 +18,6 @@ const frontMenu = requireElement<HTMLElement>(".front-menu");
 const optionPanel = requireElement<HTMLElement>(".option-panel");
 const startButton = requireElement<HTMLButtonElement>("#game-start");
 const mapPicker = requireElement<HTMLFieldSetElement>(".map-picker");
-const iceAge = requireElement<HTMLInputElement>('input[value="ice-age"]');
 const optionButton = requireElement<HTMLButtonElement>("#open-options");
 const homeButton = requireElement<HTMLButtonElement>("#close-options");
 const startStatus = requireElement<HTMLElement>("#start-status");
@@ -265,7 +264,8 @@ async function startGame(): Promise<void> {
     return;
   }
   loading = true;
-  const map = iceAge.checked ? "ice-age" : "volcano";
+  const selected = mapPicker.querySelector<HTMLInputElement>("input:checked")?.value;
+  const map = selected === "ice-age" || selected === "desert" ? selected : "volcano";
   mapPicker.disabled = true;
   startButton.disabled = true;
   customMenu.openButton.disabled = true;

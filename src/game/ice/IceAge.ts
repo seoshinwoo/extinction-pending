@@ -7,13 +7,14 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
 import { createRandom } from "../MapLayout";
+import { createReliefMap } from "../ReliefMap";
 import { Facets } from "../SceneryModels";
 import { Terrain } from "../Terrain";
 import { createIgloos } from "./Igloos";
-import { iceHeight, IGLOOS, RIFTS, riftAxis, writeIceColor } from "./IceLayout";
+import { iceHeight, ICE_START, IGLOOS, RIFTS, riftAxis, writeIceColor } from "./IceLayout";
 import { createPolarScenery } from "./PolarScenery";
 import { Icefall } from "./Icefall";
-import { followRidges, IceTraversal } from "./IceTraversal";
+import { followRidges, TerrainTraversal } from "../TerrainTraversal";
 import { createPolarSky } from "./PolarSky";
 
 export function createIceAge(
@@ -39,15 +40,15 @@ export function createIceAge(
     // Only split the tiles cut by crevasses into separate ice facets.
     if (chunk.getBoundingInfo().boundingBox.minimum.y < -70) chunk.convertToFlatShadedMesh();
   });
-  followRidges(camera, terrain);
+  followRidges(camera, terrain, ICE_START.yaw, 1.38, 198);
   createPolarSky(scene, camera, terrain);
   createPolarScenery(scene, terrain, shadows);
   createIgloos(scene, terrain, shadows, IGLOOS);
   markRamps(scene, terrain, snow);
   return {
     terrain,
-    traversal: new IceTraversal(terrain),
-    icefall: new Icefall(scene, terrain, shadows),
+    traversal: new TerrainTraversal(terrain, { ...ICE_START, yaw: ICE_START.yaw + 1.25 }),
+    hazard: new Icefall(scene, terrain, shadows),
     minimap: iceMap(terrain),
   };
 }
@@ -94,31 +95,10 @@ function markRamps(scene: Scene, terrain: Terrain, material: StandardMaterial): 
 }
 
 function iceMap(terrain: Terrain): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  const size = 440;
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const { minX, maxZ } = terrain.playableBounds;
-  const scale = terrain.mapSize / size;
-  // Relief shading is sampled from the very same triangles used by the player.
-  const relief = ctx.createImageData(size, size);
-  const heights = new Float32Array(size);
-  for (let row = 0; row < size; row++) {
-    let last = 0;
-    for (let col = 0; col < size; col++) {
-      const y = terrain.getHeightAt(minX + col * scale, maxZ - row * scale);
-      const shade = ((row ? heights[col] - y : 0) + (col ? last - y : 0)) * 0.32;
-      const level = Math.max(15, Math.min(86, 39 + y / 12 + shade));
-      const pixel = (row * size + col) * 4;
-      relief.data[pixel] = level * 1.35 + Math.max(0, level - 50) * 2.4;
-      relief.data[pixel + 1] = level * 2.98;
-      relief.data[pixel + 2] = level * 2.98 + 31;
-      relief.data[pixel + 3] = 255;
-      last = heights[col] = y;
-    }
-  }
-  ctx.putImageData(relief, 0, 0);
+  const { canvas, ctx, minX, maxZ, scale } = createReliefMap(terrain, (height, slope) => {
+    const level = Math.max(15, Math.min(86, 39 + height / 12 + slope * 0.32));
+    return [level * 1.35 + Math.max(0, level - 50) * 2.4, level * 2.98, level * 2.98 + 31];
+  });
   for (const site of IGLOOS) {
     const x = (site.x - minX) / scale;
     const y = (maxZ - site.z) / scale;

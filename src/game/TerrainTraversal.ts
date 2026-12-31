@@ -1,16 +1,16 @@
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { PlayerTraversal } from "../Player";
-import type { TerrainSurface } from "../Terrain";
-import { ICE_START } from "./IceLayout";
+import type { PlayerTraversal } from "./Player";
+import type { TerrainSurface } from "./Terrain";
 
-export class IceTraversal implements PlayerTraversal {
-  readonly start = { ...ICE_START, yaw: ICE_START.yaw + 1.25 };
+export class TerrainTraversal implements PlayerTraversal {
+  readonly start: PlayerTraversal["start"];
   private readonly terrain: TerrainSurface;
   private fallSpeed = 0;
 
-  constructor(terrain: TerrainSurface) {
+  constructor(terrain: TerrainSurface, start: PlayerTraversal["start"]) {
     this.terrain = terrain;
+    this.start = start;
   }
 
   reset(): void {
@@ -50,10 +50,10 @@ export class IceTraversal implements PlayerTraversal {
 
 // Pull the orbit in at a cliff, then lift it as needed. Restore the requested
 // orbit after rendering so the camera can ease back out after a narrow pass.
-export function followRidges(camera: ArcRotateCamera, terrain: TerrainSurface): void {
-  camera.alpha = -Math.PI / 2 - ICE_START.yaw;
-  camera.beta = 1.38;
-  camera.radius = 198;
+export function followRidges(camera: ArcRotateCamera, terrain: TerrainSurface, yaw: number, beta: number, radius: number): void {
+  camera.alpha = -Math.PI / 2 - yaw;
+  camera.beta = beta;
+  camera.radius = radius;
   camera.upperBetaLimit = 1.55;
   let requestedBeta = camera.beta;
   let requestedRadius = camera.radius;

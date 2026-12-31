@@ -6,7 +6,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { sceneryModel, species } from "./SceneryModels";
-import type { Species } from "./SceneryModels";
+import type { Facets, Species } from "./SceneryModels";
 import {
   PLAYER_START_POSITION,
   ashCover,
@@ -16,8 +16,8 @@ import {
 } from "./MapLayout";
 import type { TerrainSurface } from "./Terrain";
 
-interface Prop {
-  kind: Species;
+export interface SceneryProp<Kind extends string> {
+  kind: Kind;
   x: number;
   y: number;
   z: number;
@@ -26,6 +26,8 @@ interface Prop {
   height: number;
   depth: number;
 }
+
+type Prop = SceneryProp<Species>;
 
 const CELL = 360;
 const FAR = 4300;
@@ -75,6 +77,72 @@ export class Batch {
     if (this.count > 0) this.mesh.thinInstanceBufferUpdated("matrix");
     this.count = 0;
   }
+}
+
+export function renderScatteredProps<Kind extends string>(
+  scene: Scene,
+  shadows: ShadowGenerator,
+  props: SceneryProp<Kind>[],
+  shapes: Record<Kind, { radius: number; height: number; collision: number }>,
+  modelFor: (kind: Kind, distant?: boolean) => Facets,
+  distantKind: Kind,
+): void {
+  const matte = new StandardMaterial(distantKind + "-matte", scene);
+  matte.specularColor.setAll(0);
+  const faded = new StandardMaterial(distantKind + "-cutaway-material", scene);
+  faded.specularColor.setAll(0);
+  faded.alpha = 0.15;
+  const near = new Map<Kind, Batch>();
+  const occluders = new Map<Kind, Batch>();
+  for (const kind of Object.keys(shapes) as Kind[]) {
+    const model = modelFor(kind);
+    const mesh = model.mesh(kind, scene);
+    near.set(kind, new Batch(mesh, matte));
+    if (shapes[kind].collision) {
+      shadows.addShadowCaster(mesh);
+      occluders.set(kind, new Batch(model.mesh(kind + "-cutaway", scene), faded));
+    }
+  }
+  const far = new Batch(modelFor(distantKind, true).mesh("distant-" + distantKind, scene), matte);
+  const lastTarget = new Vector3(Infinity, 0, 0);
+  const lastEye = new Vector3(Infinity, 0, 0);
+  scene.onBeforeRenderObservable.add(() => {
+    const camera = scene.activeCamera;
+    if (!(camera instanceof ArcRotateCamera)) return;
+    const target = camera.getTarget();
+    const eye = camera.position;
+    if (Vector3.DistanceSquared(lastTarget, target) < 4 && Vector3.DistanceSquared(lastEye, eye) < 4) return;
+    lastTarget.copyFrom(target);
+    lastEye.copyFrom(eye);
+    const ray = eye.subtract(target);
+    const lengthSquared = Math.max(0.01, ray.x ** 2 + ray.z ** 2);
+    for (const p of props) {
+      const dx = p.x - target.x;
+      const dz = p.z - target.z;
+      const distance = dx * dx + dz * dz;
+      const shape = shapes[p.kind];
+      if (!shape.collision) {
+        if (distance < 680 ** 2) near.get(p.kind)!.add(p, 1 - smoothstep(430, 680, Math.sqrt(distance)));
+        continue;
+      }
+      if (distance > 4200 ** 2) continue;
+      if (distance > 1150 ** 2) {
+        // Outside the shadow frustum, skip scenery behind the camera.
+        if ((p.x - eye.x) * ray.x + (p.z - eye.z) * ray.z > 0) continue;
+        if (p.kind === distantKind) far.add(p, 1);
+        else if (distance < 2500 ** 2) near.get(p.kind)!.add(p, 1 - smoothstep(2000, 2500, Math.sqrt(distance)));
+        continue;
+      }
+      // Fade only the props crossing the line of sight to the dinosaur.
+      const t = Math.min(1, (dx * ray.x + dz * ray.z) / lengthSquared);
+      const obstructs = t > 0 && target.y + t * ray.y < p.y + shape.height * p.height + 10 &&
+        (dx - t * ray.x) ** 2 + (dz - t * ray.z) ** 2 < (shape.radius * p.width + 7) ** 2;
+      (obstructs ? occluders : near).get(p.kind)!.add(p, 1);
+    }
+    for (const batch of near.values()) batch.upload();
+    for (const batch of occluders.values()) batch.upload();
+    far.upload();
+  });
 }
 
 function cellKey(i: number, j: number): number {

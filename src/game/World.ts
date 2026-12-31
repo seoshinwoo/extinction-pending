@@ -72,6 +72,14 @@ export async function createWorld(scene: Scene, map: MapId = "volcano") {
   shadows.normalBias = 0.42;
   shadows.setDarkness(0.12);
 
+  if (map === "desert") {
+    const { createDesert } = await import("./desert/Desert");
+    return {
+      map, camera, shadows,
+      ...createDesert(scene, camera, ambientLight, sunlight, shadows),
+    } as const;
+  }
+
   if (map === "ice-age") {
     const { createIceAge } = await import("./ice/IceAge");
     return {

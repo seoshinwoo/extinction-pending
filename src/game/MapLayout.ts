@@ -1,4 +1,4 @@
-export type MapId = "volcano" | "ice-age";
+export type MapId = "volcano" | "ice-age" | "desert";
 
 export interface MapBounds {
   readonly minX: number;
