@@ -1,0 +1,209 @@
+{
+  "model": "models/Trex_bighead.glb",
+  "mouthColor": "#db3760",
+  "toothColor": "#ffefce",
+  "bodyRoughness": 0.84,
+  "eyeRoughness": 0.4,
+  "skins": [
+    {
+      "id": "tangerine",
+      "name": "귤호랑",
+      "bodyTexture": "tangerine.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ffe6a6",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "reef",
+      "name": "산호초",
+      "bodyTexture": "reef.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#fff6ce",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "milkshake",
+      "name": "딸기우유",
+      "bodyTexture": "milkshake.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#fff0d3",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "basalt",
+      "name": "화산탄",
+      "bodyTexture": "basalt.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#a53739",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "corsair",
+      "name": "후크 선장",
+      "bodyTexture": "corsair.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#bfc3c5",
+      "eyeTexture": "eyes-corsair.png",
+      "eyeUV": 1,
+      "maskEye": true
+    },
+    {
+      "id": "matcha",
+      "name": "말차콩",
+      "bodyTexture": "matcha.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ffebaa",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "stardust",
+      "name": "별가루",
+      "bodyTexture": "stardust.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#b59cec",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "domino",
+      "name": "바둑이",
+      "bodyTexture": "domino.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#e9d4b5",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "dune",
+      "name": "모래바람",
+      "bodyTexture": "dune.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ffda8c",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "regent",
+      "name": "루비 왕",
+      "bodyTexture": "regent.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ffdfac",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "soda",
+      "name": "레몬소다",
+      "bodyTexture": "soda.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#e2ffef",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "melon",
+      "name": "수박바",
+      "bodyTexture": "melon.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ff5261",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "tide",
+      "name": "쪽빛 파도",
+      "bodyTexture": "tide.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#94dcdd",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "bolt",
+      "name": "번개 질주",
+      "bodyTexture": "bolt.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#d21426",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "crocodile",
+      "name": "악어",
+      "bodyTexture": "crocodile.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#d7c679",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "frost",
+      "name": "눈꽃",
+      "bodyTexture": "frost.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#f7ffff",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "koi",
+      "name": "비단잉어",
+      "bodyTexture": "koi.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ffda97",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "honey",
+      "name": "벌집꿀",
+      "bodyTexture": "honey.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#ffe68e",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "space",
+      "name": "우주",
+      "bodyTexture": null,
+      "bodyColor": "#090909",
+      "bellyColor": "#090909",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    },
+    {
+      "id": "mechanic",
+      "name": "메카닉",
+      "bodyTexture": "mechanic.png",
+      "bodyColor": "#ffffff",
+      "bellyColor": "#586b83",
+      "eyeTexture": "eyes.png",
+      "eyeUV": 0,
+      "maskEye": false
+    }
+  ]
+}
