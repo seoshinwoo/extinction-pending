@@ -13,6 +13,21 @@
   filter: drop-shadow(0 5px 6px rgb(0 0 0 / 25%));
 }
 
+#custom-preview {
+  margin-inline: calc(-1 * var(--gutter));
+}
+
+#custom-preview canvas {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+#custom-preview canvas:active {
+  cursor: grabbing;
+}
+
 .dino-ground {
   position: absolute;
   top: calc(50% + var(--ground));
@@ -25,6 +40,7 @@
 }
 
 #custom-preview .dino-ground {
+  left: 50%;
   background:
     radial-gradient(ellipse, #000a 7%, transparent 52%),
     linear-gradient(175deg, #766153, #443b36 45%, #262a2c 85%);

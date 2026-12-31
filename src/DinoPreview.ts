@@ -14,6 +14,8 @@ import { PlayerHat } from "./game/PlayerHat";
 import { trexSkinController } from "./skins/applyTrexSkin";
 import { trexModel, type SkinCatalog } from "./skins/trex";
 
+const initialAngle = 0.8;
+
 // Keep one animated model for both menu screens. Only load the part that changed.
 function trackSelection(load: (id: string) => Promise<unknown>) {
   let current: string | undefined = "";
@@ -36,8 +38,10 @@ export async function createDinoPreview(view: HTMLElement, catalog: SkinCatalog)
   const engine = new Engine(canvas, true, { alpha: true });
   engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, 2));
   const scene = new Scene(engine);
+  // The preview handles dragging directly, including the cursor and focus.
+  scene.detachControl();
   scene.clearColor = new Color4(0, 0, 0, 0);
-  const camera = new ArcRotateCamera("preview", 0.8, 1.4, 60, new Vector3(0, 11, 3.7), scene);
+  const camera = new ArcRotateCamera("preview", initialAngle, 1.4, 60, new Vector3(0, 11, 3.7), scene);
   camera.mode = ArcRotateCamera.ORTHOGRAPHIC_CAMERA;
   const sky = new HemisphericLight("sky", Vector3.Up(), scene);
   sky.groundColor = new Color3(0.38, 0.36, 0.41);
@@ -55,6 +59,25 @@ export async function createDinoPreview(view: HTMLElement, catalog: SkinCatalog)
   let animation = "";
   let hasHat = false;
 
+  let drag: { pointerId: number; x: number; angle: number } | undefined;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (animation !== "TRex_Idle" || drag || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    drag = { pointerId: event.pointerId, x: event.clientX, angle: camera.alpha };
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (drag?.pointerId !== event.pointerId) return;
+    const turns = (event.clientX - drag.x) / canvas.clientWidth;
+    camera.alpha = drag.angle - turns * 2 * Math.PI;
+  });
+  const endDrag = (event: PointerEvent) => {
+    if (drag?.pointerId === event.pointerId) drag = undefined;
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("lostpointercapture", endDrag);
+
   const render = () => scene.render();
   function resize() {
     const { clientWidth: width, clientHeight: height } = view;
@@ -62,11 +85,14 @@ export async function createDinoPreview(view: HTMLElement, catalog: SkinCatalog)
       engine.stopRenderLoop(render);
       return;
     }
-    // Idle needs extra space below the feet for the display stand.
-    const custom = animation === "TRex_Idle";
-    const frameHeight = (hasHat ? 32 : 24) + (custom ? 4 : 0);
-    const unit = Math.min(width / 33, height / frameHeight);
-    camera.target.y = (hasHat ? 13 : 9) - (custom ? 1 : 0);
+    // Center the orbit between the snout and tail. Leave room for the full
+    // side profile and the tallest hat when viewed from behind.
+    const frame = animation === "TRex_Idle"
+      ? { width: 40, height: hasHat ? 40 : 28, y: hasHat ? 13 : 8, z: 1.5 }
+      : { width: 33, height: hasHat ? 32 : 24, y: hasHat ? 13 : 9, z: 3.7 };
+    const unit = Math.min(width / frame.width, height / frame.height);
+    camera.target.y = frame.y;
+    camera.target.z = frame.z;
     camera.orthoRight = width / (2 * unit);
     camera.orthoLeft = -camera.orthoRight;
     camera.orthoTop = height / (2 * unit);
@@ -82,6 +108,8 @@ export async function createDinoPreview(view: HTMLElement, catalog: SkinCatalog)
     const clip = custom ? "TRex_Idle" : "TRex_Walk";
     if (animation !== clip) {
       animation = clip;
+      drag = undefined;
+      camera.alpha = initialAngle;
       model.animationGroups.forEach((group) => group.stop(true));
       scene.getAnimationGroupByName(clip)!.start(true);
     }
