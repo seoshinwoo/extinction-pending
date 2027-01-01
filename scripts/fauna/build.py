@@ -19,8 +19,33 @@ SPECIES = {
     'deinosuchus': 'armored',
     'phorusrhacos': 'birds',
     'dodo': 'birds',
+    'woollyrhino': 'ungulates',
+    'megaloceros': 'ungulates',
+    'muskox': 'ungulates',
+    'steppebison': 'ungulates',
+    'camel': 'ungulates',
+    'oryx': 'ungulates',
+    'tapir': 'ungulates',
+    'boar': 'ungulates',
+    'direwolf': 'carnivores',
+    'cavebear': 'carnivores',
+    'arcticfox': 'carnivores',
+    'snowleopard': 'carnivores',
+    'fennec': 'carnivores',
+    'hyena': 'carnivores',
+    'jaguar': 'carnivores',
+    'ostrich': 'exotics',
+    'scorpion': 'exotics',
+    'hornedlizard': 'exotics',
+    'cassowary': 'exotics',
+    'pangolin': 'exotics',
+    'titanoboa': 'exotics',
 }
-MODEL_SCALE = {'smilodon': 1.5, 'dodo': 1.5}
+MODEL_SCALE = {
+    'smilodon': 1.5, 'dodo': 1.5, 'direwolf': 1.45, 'cavebear': 2.1,
+    'arcticfox': 0.95, 'snowleopard': 1.3, 'fennec': 0.85, 'hyena': 1.3,
+    'jaguar': 1.45,
+}
 OUT = Path(__file__).resolve().parents[2] / 'public/models'
 
 
