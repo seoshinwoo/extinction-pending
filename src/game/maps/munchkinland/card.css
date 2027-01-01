@@ -1,0 +1,9 @@
+.map-card:has(input[value="munchkinland"]) {
+  container-type: inline-size;
+}
+
+.map-card input[value="munchkinland"] + span {
+  font-size: min(12.2cqw, 16px);
+  letter-spacing: 0;
+  padding-inline: 5%;
+}
