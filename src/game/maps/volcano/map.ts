@@ -3,7 +3,7 @@ import artwork from "../../../assets/title-splash.webp";
 import portraitArtwork from "./title-splash-portrait.webp";
 
 export default {
-  title: "Volcano",
+  title: "Original",
   artwork,
   portraitArtwork,
   order: 0,
